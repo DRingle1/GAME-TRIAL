@@ -1,0 +1,29 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "serve-pet-world-multiplayer",
+            "type": "shell",
+            "command": "powershell.exe",
+            "args": [
+                "-NoProfile",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-File",
+                "${workspaceFolder}\\serve-multiplayer.ps1"
+            ],
+            "isBackground": true,
+            "problemMatcher": {
+                "owner": "pet-world-server",
+                "pattern": {
+                    "regexp": "^$"
+                },
+                "background": {
+                    "activeOnStart": true,
+                    "beginsPattern": "^Starting Pet World multiplayer server",
+                    "endsPattern": "^Listening at http://localhost:8081/"
+                }
+            }
+        }
+    ]
+}
