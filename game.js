@@ -1,16 +1,36 @@
 (()=>{if(window.__PETWORLD_NO_WEBGL__)return;if(!window.THREE){const box=document.createElement('div');box.style.cssText='position:fixed;z-index:99999;inset:0;background:#14251e;color:white;display:flex;align-items:center;justify-content:center;text-align:center;padding:24px;font:16px Arial';box.textContent='Не удалось загрузить Three.js ни с одного сервера. Проверь подключение к интернету и попробуй открыть файл ещё раз. Если ошибка повторится, нужен запуск через веб-хостинг или локальная копия библиотеки.';document.body.appendChild(box);console.warn('Для игры нужен интернет: не загрузилась 3D-библиотека.');return}
-const scene=new THREE.Scene();scene.background=new THREE.Color(0x66c7f5);scene.fog=new THREE.Fog(0x66c7f5,560,1450);
+const scene=new THREE.Scene();let currentWorld='surface',starWorldUnlocked=false,sharedWorldSeedV1=0,sharedWorldEpochV1=Date.now();try{starWorldUnlocked=localStorage.getItem('petWorldStarGateV1')==='true'}catch(e){console.warn('Portal progress could not be loaded.',e)}scene.background=new THREE.Color(0x66c7f5);scene.fog=new THREE.Fog(0x66c7f5,560,1450);
 const camera=new THREE.PerspectiveCamera(58,innerWidth/innerHeight,.1,1500);camera.position.set(0,17,22);
 let renderer;try{renderer=new THREE.WebGLRenderer({antialias:true, alpha:false, powerPreference:'default', failIfMajorPerformanceCaveat:false});const mobileView=matchMedia('(max-width: 800px)').matches;renderer.setPixelRatio(Math.min(devicePixelRatio||1,mobileView?1.25:1.75));renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputEncoding=THREE.sRGBEncoding;renderer.info.autoReset=true;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.06;renderer.setClearColor(0x53b9ed,1);renderer.setSize(innerWidth,innerHeight);document.body.appendChild(renderer.domElement)}catch(err){console.error('Не удалось запустить 3D-графику.',err);const d=document.createElement('div');d.style.cssText='position:fixed;inset:0;z-index:100000;background:#14251e;color:white;display:grid;place-items:center;padding:24px;text-align:center;font:16px Arial';d.textContent='Chrome не смог создать WebGL Renderer: '+(err&&err.message?err.message:'ошибка графики')+'. Проверь аппаратное ускорение и перезапусти Chrome.';document.body.appendChild(d);return}
-const hemiLight=new THREE.HemisphereLight(0xd9f4ff,0x35512b,1.02);scene.add(hemiLight);const fillLight=new THREE.AmbientLight(0xffffff,.16);scene.add(fillLight);let sun=new THREE.DirectionalLight(0xffe8c2,1.48);sun.position.set(-25,48,20);sun.castShadow=true;sun.shadow.mapSize.set(matchMedia('(max-width: 800px)').matches?768:1280,matchMedia('(max-width: 800px)').matches?768:1280);sun.shadow.radius=2;sun.shadow.camera.left=-115;sun.shadow.camera.right=115;sun.shadow.camera.top=115;sun.shadow.camera.bottom=-115;sun.shadow.camera.near=1;sun.shadow.camera.far=190;sun.shadow.bias=-0.00035;scene.add(sun);
+const hemiLight=new THREE.HemisphereLight(0xd9f4ff,0x35512b,.72);scene.add(hemiLight);const fillLight=new THREE.AmbientLight(0xffffff,.13);scene.add(fillLight);let sun=new THREE.DirectionalLight(0xffe8c2,.9);sun.position.set(-25,48,20);sun.castShadow=true;sun.shadow.mapSize.set(matchMedia('(max-width: 800px)').matches?768:1280,matchMedia('(max-width: 800px)').matches?768:1280);sun.shadow.radius=2;sun.shadow.camera.left=-115;sun.shadow.camera.right=115;sun.shadow.camera.top=115;sun.shadow.camera.bottom=-115;sun.shadow.camera.near=1;sun.shadow.camera.far=190;sun.shadow.bias=-0.00035;scene.add(sun);
 // Atmospheric sky layer: soft drifting clouds by day and subtle stars at night.
 const skyStarsGeo=new THREE.BufferGeometry(),skyStarPositions=[];
 for(let i=0;i<190;i++){const a=Math.random()*Math.PI*2, y=.12+Math.random()*.78, r=420, h=Math.sqrt(1-y*y);skyStarPositions.push(Math.cos(a)*h*r,y*r,Math.sin(a)*h*r);}
 skyStarsGeo.setAttribute('position',new THREE.Float32BufferAttribute(skyStarPositions,3));
 const skyStars=new THREE.Points(skyStarsGeo,new THREE.PointsMaterial({color:0xd9edff,size:1.55,sizeAttenuation:false,transparent:true,opacity:.82,depthWrite:false}));skyStars.visible=false;skyStars.frustumCulled=false;scene.add(skyStars);
 // Moon glow and fireflies add depth without heavy post-processing.
-const moon=new THREE.Mesh(new THREE.SphereGeometry(13,20,16),new THREE.MeshBasicMaterial({color:0xe6efff}));moon.position.set(-285,205,-355);scene.add(moon);
+const moon=new THREE.Mesh(new THREE.SphereGeometry(13,20,16),new THREE.MeshBasicMaterial({color:0xe6efff,transparent:true,opacity:0,depthWrite:false}));moon.position.set(-285,205,-355);scene.add(moon);
 const moonGlowCanvas=document.createElement('canvas');moonGlowCanvas.width=128;moonGlowCanvas.height=128;const mg=moonGlowCanvas.getContext('2d');const grad=mg.createRadialGradient(64,64,5,64,64,62);grad.addColorStop(0,'rgba(205,225,255,.42)');grad.addColorStop(1,'rgba(205,225,255,0)');mg.fillStyle=grad;mg.fillRect(0,0,128,128);const moonGlow=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(moonGlowCanvas),transparent:true,depthWrite:false,blending:THREE.AdditiveBlending}));moonGlow.position.copy(moon.position);moonGlow.scale.set(105,105,1);scene.add(moonGlow);
+const sunOrb=new THREE.Mesh(new THREE.SphereGeometry(13,20,16),new THREE.MeshBasicMaterial({color:0xffe0a0,transparent:true,opacity:0,depthWrite:false}));scene.add(sunOrb);
+function updateCelestialBodiesV1(dayPhase,daylight,nightMix,sunArc){
+ const angle=dayPhase*Math.PI*2;
+ const skyX=Math.cos(angle)*285,skyY=sunArc*205,skyZ=Math.sin(angle)*355;
+ sun.position.set(Math.cos(angle)*58,sunArc*60,Math.sin(angle)*58);
+ sun.intensity=.05+daylight*.85;
+ hemiLight.intensity=.17+daylight*.55;
+ fillLight.intensity=.06+daylight*.1;
+ sunOrb.position.set(skyX,skyY,skyZ);
+ sunOrb.material.opacity=daylight;
+ sunOrb.material.color.setHex(daylight<.42?0xf2a36e:0xffe4a1);
+ moon.position.set(-skyX,-skyY,-skyZ);
+ moon.material.opacity=nightMix*.92;
+ moonGlow.position.copy(moon.position);
+ moonGlow.material.opacity=nightMix*.7;
+ moon.visible=true;
+ moonGlow.visible=true;
+ skyStars.visible=nightMix>.005;
+ skyStars.material.opacity=.82*nightMix;
+}
 const fireflyGeo=new THREE.BufferGeometry(),fireflyPositions=new Float32Array(72*3),fireflySeeds=[];for(let i=0;i<72;i++){const a=Math.random()*Math.PI*2,r=35+Math.random()*125;fireflyPositions[i*3]=Math.cos(a)*r;fireflyPositions[i*3+1]=1+Math.random()*8;fireflyPositions[i*3+2]=Math.sin(a)*r;fireflySeeds.push({phase:Math.random()*6.28,speed:.5+Math.random()*.9,baseY:fireflyPositions[i*3+1]});}fireflyGeo.setAttribute('position',new THREE.BufferAttribute(fireflyPositions,3));const fireflies=new THREE.Points(fireflyGeo,new THREE.PointsMaterial({color:0xc9ff9b,size:2.2,transparent:true,opacity:.0,blending:THREE.AdditiveBlending,depthWrite:false,sizeAttenuation:false}));scene.add(fireflies);
 // Soft pollen motes add depth in daylight without expensive particle simulation.
 const pollenGeo=new THREE.BufferGeometry(),pollenPos=new Float32Array(54*3),pollenSeed=[];
@@ -40,7 +60,7 @@ function label(text,x,z){
 const island=new THREE.Mesh(new THREE.CylinderGeometry(900,920,5,160),mat(0x3cae43));island.position.y=-2.5;island.receiveShadow=true;scene.add(island);
 for(let i=0;i<95;i++){let x=(Math.random()-.5)*350,z=(Math.random()-.5)*350;if(Math.hypot(x,z)>184)continue;let patch=new THREE.Mesh(new THREE.CircleGeometry(1.4+Math.random()*3,9),mat(0x697b76));patch.rotation.x=-Math.PI/2;patch.position.set(x,.012,z);patch.scale.set(1+Math.random(),.7+Math.random(),1);scene.add(patch)}
 const water=new THREE.Mesh(new THREE.CylinderGeometry(880,900,1.8,128),mat(0x398fb7));water.position.y=-5.4;scene.add(water);
-const wallMat=mat(0x8b9aa2),wallCapMat=mat(0xf4cb62),towerMat=mat(0x536b78),flagMat=mat(0xff7048);for(let i=0;i<160;i++){let a=i/160*Math.PI*2;let x=Math.cos(a)*245,z=Math.sin(a)*245;let wall=box(x,8.0,z,9.8,17,3.2,wallMat);wall.rotation.y=Math.PI/2-a;let cap=box(x,16.7,z,10.2,.7,3.6,wallMat);cap.rotation.y=Math.PI/2-a;if(i%10===0){let tower=box(x,10.0,z,5.0,21,5.0,towerMat);let flag=box(x,21.2,z,2.0,3.2,.2,flagMat);flag.rotation.z=-.2}}
+const wallMat=mat(0x8b9aa2),wallCapMat=mat(0xf4cb62),towerMat=mat(0x536b78),flagMat=mat(0xff7048);for(let i=0;i<160;i++){let a=i/160*Math.PI*2;let x=Math.cos(a)*176,z=Math.sin(a)*176;let wall=box(x,2.0,z,7.2,3.8,3.2,wallMat);wall.rotation.y=Math.PI/2-a;let cap=box(x,4.0,z,7.6,.45,3.6,wallCapMat);cap.rotation.y=Math.PI/2-a;if(i%10===0){let tower=box(x,3.0,z,3.8,6,3.8,towerMat);let flag=box(x,6.6,z,1.5,2.2,.2,flagMat);flag.rotation.z=-.2}}
 // Six small expandable garden plots, arranged beside the central path
 const farms=[];
 function buildFarmPlot(f){
@@ -121,28 +141,99 @@ const leafGeo=new THREE.BufferGeometry(),leafPos=new Float32Array(54*3),leafSeed
 for(let li=0;li<54;li++){const t=grovePositions[li%Math.max(1,grovePositions.length)]||[0,0];leafPos[li*3]=t[0]+(Math.random()-.5)*13;leafPos[li*3+1]=1+Math.random()*5;leafPos[li*3+2]=t[1]+(Math.random()-.5)*13;leafSeeds.push({phase:Math.random()*6.28,speed:.35+Math.random()*.65,originX:leafPos[li*3],originZ:leafPos[li*3+2]})}
 leafGeo.setAttribute('position',new THREE.BufferAttribute(leafPos,3));const driftingLeaves=new THREE.Points(leafGeo,new THREE.PointsMaterial({color:0xc2e99b,size:.16,transparent:true,opacity:.58,depthWrite:false,sizeAttenuation:true}));driftingLeaves.frustumCulled=false;scene.add(driftingLeaves);
 
-const player=new THREE.Group();const playerArms=[],playerLegs=[];const shirt=mat(0x397de0),skin=mat(0xf0c69a),pants=mat(0x263b68),shoe=mat(0x242a32);let torso=new THREE.Mesh(new THREE.BoxGeometry(.92,1.05,.55),shirt);torso.position.y=1.35;torso.castShadow=true;player.add(torso);let headMesh=new THREE.Mesh(new THREE.SphereGeometry(.39,24,18),skin);headMesh.position.y=2.12;headMesh.castShadow=true;player.add(headMesh);let neck=new THREE.Mesh(new THREE.CylinderGeometry(.16,.19,.28,14),skin);neck.position.y=1.83;player.add(neck);for(let side of [-1,1]){let ear=new THREE.Mesh(new THREE.SphereGeometry(.09,12,10),skin);ear.position.set(side*.38,2.1,0);player.add(ear)}let mouth=new THREE.Mesh(new THREE.BoxGeometry(.14,.025,.025),mat(0x743f37));mouth.position.set(0,1.98,.37);player.add(mouth);let hair=new THREE.Mesh(new THREE.BoxGeometry(.78,.22,.78),mat(0x4a3022));hair.position.set(0,2.42,-.02);player.add(hair);let eyeMat=mat(0x242424);for(let side of [-1,1]){let eye=new THREE.Mesh(new THREE.SphereGeometry(.045,10,8),eyeMat);eye.position.set(side*.14,2.16,.34);player.add(eye);let brow=new THREE.Mesh(new THREE.BoxGeometry(.13,.035,.035),mat(0x38251c));brow.position.set(side*.14,2.24,.34);player.add(brow)}let nose=new THREE.Mesh(new THREE.SphereGeometry(.055,10,8),skin);nose.position.set(0,2.105,.385);player.add(nose);let beltDetail=new THREE.Mesh(new THREE.BoxGeometry(.62,.12,.57),mat(0x1e2b3c));beltDetail.position.set(0,.82,0);player.add(beltDetail);for(let side of [-1,1]){let arm=new THREE.Mesh(new THREE.CylinderGeometry(.13,.15,.78,12),shirt);playerArms.push(arm);arm.position.set(side*.59,1.38,0);arm.rotation.z=side*-.12;arm.castShadow=true;player.add(arm);let hand=new THREE.Mesh(new THREE.SphereGeometry(.14,14,10),skin);hand.position.set(side*.59,.94,.02);player.add(hand);let leg=new THREE.Mesh(new THREE.CylinderGeometry(.17,.18,.72,12),pants);playerLegs.push(leg);leg.position.set(side*.24,.48,0);leg.castShadow=true;player.add(leg);let foot=new THREE.Mesh(new THREE.BoxGeometry(.32,.18,.48),shoe);foot.position.set(side*.24,.12,.08);foot.castShadow=true;player.add(foot)}scene.add(player);
-// v27: layered avatar outfit details for a more finished, readable human character.
+const player=new THREE.Group(),playerArms=[],playerLegs=[],playerHands=[];
+const shirt=mat(0x397de0),skin=mat(0xf0c69a),pants=mat(0x263b68),shoe=mat(0x242a32);
+const pantsAccent=mat(0x42618a),shoeUpper=mat(0x343e4c);
+const torso=new THREE.Mesh(new THREE.CylinderGeometry(.42,.31,.96,16,2),shirt);
+torso.position.y=1.35;torso.castShadow=true;torso.receiveShadow=true;player.add(torso);
+const headMesh=new THREE.Mesh(new THREE.SphereGeometry(.35,20,16),skin);
+headMesh.position.y=2.12;headMesh.scale.set(.96,1.06,.9);headMesh.castShadow=true;headMesh.receiveShadow=true;player.add(headMesh);
+const neck=new THREE.Mesh(new THREE.CylinderGeometry(.14,.17,.27,12),skin);
+neck.position.y=1.84;player.add(neck);
+for(const side of [-1,1]){
+ const ear=new THREE.Mesh(new THREE.SphereGeometry(.065,10,8),skin);
+ ear.position.set(side*.335,2.11,0);ear.scale.set(.8,1.15,.62);player.add(ear);
+}
+const mouth=new THREE.Mesh(new THREE.BoxGeometry(.105,.018,.014),mat(0x743f37));
+mouth.position.set(0,1.98,.325);player.add(mouth);
+const hair=new THREE.Mesh(new THREE.SphereGeometry(.37,20,14,0,Math.PI*2,0,Math.PI/2),mat(0x4a3022));
+hair.position.set(0,2.22,-.015);hair.scale.set(1.02,.92,.96);player.add(hair);
+const eyeMat=mat(0x242424);
+for(const side of [-1,1]){
+ const eye=new THREE.Mesh(new THREE.SphereGeometry(.035,10,8),eyeMat);
+ eye.position.set(side*.13,2.16,.322);player.add(eye);
+ const brow=new THREE.Mesh(new THREE.CylinderGeometry(.012,.012,.105,6),mat(0x38251c));
+ brow.position.set(side*.13,2.225,.32);brow.rotation.z=side*.12;player.add(brow);
+}
+const nose=new THREE.Mesh(new THREE.SphereGeometry(.045,10,8),skin);
+nose.position.set(0,2.095,.34);nose.scale.set(.8,1,.75);player.add(nose);
+const beltDetail=new THREE.Mesh(new THREE.BoxGeometry(.62,.12,.57),mat(0x1e2b3c));
+beltDetail.position.set(0,.82,0);player.add(beltDetail);
+for(const side of [-1,1]){
+ const arm=new THREE.Mesh(new THREE.CylinderGeometry(.12,.145,.78,12,2),shirt);
+ playerArms.push(arm);arm.position.set(side*.59,1.38,0);arm.rotation.z=side*.12;arm.castShadow=true;player.add(arm);
+ const hand=new THREE.Mesh(new THREE.DodecahedronGeometry(.12,1),skin);
+ playerHands.push(hand);hand.position.set(0,-.44,.04);hand.scale.set(.9,1,.82);arm.add(hand);
+ const legPivot=new THREE.Group();legPivot.position.set(side*.23,.82,0);playerLegs.push(legPivot);player.add(legPivot);
+ const leg=new THREE.Mesh(new THREE.CylinderGeometry(.18,.135,.72,14,2),pants);
+ leg.position.y=-.36;leg.castShadow=true;leg.receiveShadow=true;legPivot.add(leg);
+ const seam=new THREE.Mesh(new THREE.BoxGeometry(.025,.43,.018),pantsAccent);
+ seam.position.set(side*-.105,-.36,.137);legPivot.add(seam);
+ const knee=new THREE.Mesh(new THREE.SphereGeometry(.12,12,8),pantsAccent);
+ knee.position.set(0,-.39,.12);knee.scale.set(1,.68,.28);legPivot.add(knee);
+ const sole=new THREE.Mesh(new THREE.BoxGeometry(.28,.055,.4),shoe);
+ sole.position.set(0,-.755,.105);sole.castShadow=true;legPivot.add(sole);
+ const foot=new THREE.Mesh(new THREE.SphereGeometry(.17,14,10),shoeUpper);
+ foot.position.set(0,-.675,.13);foot.scale.set(1,.62,1.35);foot.castShadow=true;legPivot.add(foot);
+}
+scene.add(player);
+// Layered, matte outfit details keep the explorer's silhouette clean and readable.
 const avatarStyle=new THREE.Group();
-const avatarMat=(c,r=.78)=>new THREE.MeshStandardMaterial({color:c,roughness:r,metalness:.02});
-const jacketTrim=avatarMat(0x9bdcff),jacketDark=avatarMat(0x2454a0),shirtLight=avatarMat(0x78b8f5),beltGold=avatarMat(0xf0c65c),hairLight=avatarMat(0x65452e),soleMat=avatarMat(0x101923);
-function avatarPart(geo,material,x,y,z,sx=1,sy=1,sz=1){const o=new THREE.Mesh(geo,material);o.position.set(x,y,z);o.scale.set(sx,sy,sz);o.castShadow=true;avatarStyle.add(o);return o;}
-avatarPart(new THREE.BoxGeometry(.48,.78,.075),jacketDark,0,1.39,.292,1,1,1);
-avatarPart(new THREE.BoxGeometry(.075,.78,.045),jacketTrim,0,1.39,.34,1,1,1);
-for(let yy of [1.62,1.42,1.22])avatarPart(new THREE.SphereGeometry(.027,8,6),beltGold,.055,yy,.37,.8,.8,.45);
-avatarPart(new THREE.BoxGeometry(.28,.11,.08),shirtLight,0,1.84,.22,1,1,1);
-avatarPart(new THREE.BoxGeometry(.58,.42,.3),jacketDark,0,1.24,-.34,1,1,1);
-avatarPart(new THREE.BoxGeometry(.62,.07,.34),jacketTrim,0,1.03,-.35,1,1,1);
-avatarPart(new THREE.BoxGeometry(.16,.18,.12),beltGold,0,.83,.3,1,1,.5);
-// Hair fringe, shoe soles and small eye highlights add shape without heavy geometry.
-avatarPart(new THREE.SphereGeometry(.13,12,8),hairLight,-.19,2.31,.24,1.2,.62,.65);
-avatarPart(new THREE.SphereGeometry(.13,12,8),hairLight,.04,2.34,.25,1.2,.62,.65);
+const avatarMat=(c,r=.94)=>new THREE.MeshStandardMaterial({color:c,roughness:r,metalness:0});
+const jacketTrim=avatarMat(0x9bdcff),jacketDark=avatarMat(0x2454a0),shirtLight=avatarMat(0x78b8f5),beltGold=avatarMat(0xf0c65c),hairLight=avatarMat(0x65452e);
+function avatarPart(geo,material,x,y,z,sx=1,sy=1,sz=1){const o=new THREE.Mesh(geo,material);o.position.set(x,y,z);o.scale.set(sx,sy,sz);o.castShadow=true;o.receiveShadow=true;avatarStyle.add(o);return o;}
+avatarPart(new THREE.BoxGeometry(.035,.61,.025),jacketTrim,0,1.38,.405);
+for(const yy of [1.62,1.43,1.24])avatarPart(new THREE.SphereGeometry(.022,8,6),beltGold,.045,yy,.42,.8,.8,.45);
+avatarPart(new THREE.BoxGeometry(.18,.09,.04),shirtLight,0,1.86,.23);
+avatarPart(new THREE.BoxGeometry(.39,.48,.16),jacketDark,0,1.4,-.39);
+avatarPart(new THREE.BoxGeometry(.24,.06,.025),beltGold,0,1.16,-.48);
+avatarPart(new THREE.BoxGeometry(.15,.16,.035),beltGold,0,.83,.31);
+const avatarCollar=avatarPart(new THREE.TorusGeometry(.18,.035,8,18),jacketTrim,0,1.88,.015,1,1,.82);
+avatarCollar.rotation.x=Math.PI/2;
+avatarPart(new THREE.SphereGeometry(.11,12,8),hairLight,-.12,2.31,.22,1.2,.62,.65);
+avatarPart(new THREE.SphereGeometry(.11,12,8),hairLight,.09,2.33,.22,1.2,.62,.65);
+const capeMat=avatarMat(0x385c85);capeMat.side=THREE.DoubleSide;
+avatarPart(new THREE.CylinderGeometry(.39,.55,.78,12,1,true,Math.PI/2,Math.PI),capeMat,0,1.27,-.12);
+avatarPart(new THREE.BoxGeometry(.26,.08,.08),beltGold,0,1.53,.39);
+avatarPart(new THREE.OctahedronGeometry(.045),avatarMat(0x36b8d2,.8),0,1.53,.44);
+avatarPart(new THREE.BoxGeometry(.20,.17,.12),jacketDark,.35,.83,.2);
 for(let side of [-1,1]){
- avatarPart(new THREE.BoxGeometry(.34,.055,.5),soleMat,side*.24,.045,.09,1,1,1);
- avatarPart(new THREE.SphereGeometry(.018,8,6),avatarMat(0xffffff),side*.14,2.17,.381,1,1,.5);
+ avatarPart(new THREE.CylinderGeometry(.14,.15,.12,10),jacketTrim,side*.59,1.04,.015);
+ avatarPart(new THREE.SphereGeometry(.014,8,6),avatarMat(0xffffff),side*.13,2.16,.35,1,1,.5);
  avatarPart(new THREE.BoxGeometry(.12,.07,.08),jacketTrim,side*.59,1.05,.015,1,1,1);
 }
+for(const side of [-1,1]){
+ avatarPart(new THREE.SphereGeometry(.035,10,8),beltGold,side*.51,1.66,.145);
+}
 player.add(avatarStyle);
+const playerPickaxe=new THREE.Group();
+playerPickaxe.visible=false;
+playerPickaxe.position.set(0,0,.1);playerPickaxe.scale.setScalar(.82);
+playerPickaxe.rotation.z=-.22;
+const pickaxeWood=mat(0x875127),pickaxeGrip=mat(0x4a2d1b),pickaxeSteel=mat(0xb9c7d0),pickaxeEdge=mat(0xe4eef2);
+const pickaxeHandle=new THREE.Mesh(new THREE.CylinderGeometry(.045,.06,.82,10),pickaxeWood);
+pickaxeHandle.position.y=-.12;pickaxeHandle.castShadow=true;playerPickaxe.add(pickaxeHandle);
+const pickaxeGripBand=new THREE.Mesh(new THREE.CylinderGeometry(.061,.061,.17,10),pickaxeGrip);
+pickaxeGripBand.position.y=-.08;playerPickaxe.add(pickaxeGripBand);
+const pickaxeHead=new THREE.Mesh(new THREE.BoxGeometry(.78,.15,.17),pickaxeSteel);
+pickaxeHead.position.set(0,.29,0);pickaxeHead.castShadow=true;playerPickaxe.add(pickaxeHead);
+for(const side of [-1,1]){
+ const point=new THREE.Mesh(new THREE.ConeGeometry(.105,.28,6),pickaxeEdge);
+ point.position.set(side*.48,.29,0);point.rotation.z=side===1?-Math.PI/2:Math.PI/2;point.castShadow=true;playerPickaxe.add(point);
+}
+const pickaxeCap=new THREE.Mesh(new THREE.CylinderGeometry(.075,.075,.09,10),pickaxeGrip);
+pickaxeCap.position.y=-.56;playerPickaxe.add(pickaxeCap);
+playerHands[1].add(playerPickaxe);
 // Soft contact shadows help characters feel grounded without extra shadow-map cost.
 const playerShadow=new THREE.Mesh(new THREE.CircleGeometry(1,24),new THREE.MeshBasicMaterial({color:0x183126,transparent:true,opacity:.22,depthWrite:false}));playerShadow.rotation.x=-Math.PI/2;playerShadow.scale.set(1.05,.72,1);playerShadow.position.y=.025;scene.add(playerShadow);
 const SAFE_START={x:-43,y:0,z:-28};player.position.set(SAFE_START.x,SAFE_START.y,SAFE_START.z);
@@ -181,7 +272,7 @@ services.push(stall(-7,57,mat(0x496b9c),mat(0x8fc7e8),'МАГАЗИН','items'))
 services.push(stall(7,57,green,mat(0xe4c45c),'СЕМЕНА','seeds'));
 services.push(stall(21,57,mat(0x76513b),gold,'РЫНОК','market'));
 // NPCs stand clearly in front of each service counter.
-function makeNPC(x,z,shirtColor,serviceType){const g=new THREE.Group(),shirt=mat(shirtColor),hairMat=mat(0x49301f),eye=mat(0x211c19),apron=mat(0xe6d6ad),shoeMat=mat(0x302b2a);const torso=new THREE.Mesh(new THREE.BoxGeometry(.86,1.02,.48),shirt);torso.position.y=1.25;torso.castShadow=true;g.add(torso);const apronMesh=new THREE.Mesh(new THREE.BoxGeometry(.54,.62,.045),apron);apronMesh.position.set(0,1.12,.265);g.add(apronMesh);const head=new THREE.Mesh(new THREE.SphereGeometry(.36,24,18),skin);head.position.y=2.05;head.castShadow=true;g.add(head);const nose=new THREE.Mesh(new THREE.SphereGeometry(.055,10,8),skin);nose.position.set(0,2.02,.34);g.add(nose);const mouth=new THREE.Mesh(new THREE.BoxGeometry(.13,.025,.025),mat(0x633b32));mouth.position.set(0,1.91,.345);g.add(mouth);const hair=new THREE.Mesh(new THREE.SphereGeometry(.37,16,10),hairMat);hair.scale.set(1,.48,1);hair.position.set(0,2.29,-.015);g.add(hair);const cap=new THREE.Mesh(new THREE.CylinderGeometry(.28,.34,.12,16),mat(0x344d63));cap.position.y=2.48;g.add(cap);for(const side of [-1,1]){const e=new THREE.Mesh(new THREE.SphereGeometry(.045,10,8),eye);e.position.set(side*.13,2.08,.32);g.add(e);const arm=new THREE.Mesh(new THREE.CylinderGeometry(.12,.15,.78,10),shirt);arm.position.set(side*.58,1.28,0);arm.rotation.z=side*.16;g.add(arm);const hand=new THREE.Mesh(new THREE.SphereGeometry(.13,12,10),skin);hand.position.set(side*.61,.91,.02);g.add(hand);const leg=new THREE.Mesh(new THREE.BoxGeometry(.25,.68,.28),pants);leg.position.set(side*.22,.42,0);g.add(leg);const foot=new THREE.Mesh(new THREE.BoxGeometry(.3,.16,.42),shoeMat);foot.position.set(side*.22,.1,.07);g.add(foot)}g.position.set(x,0,z);g.rotation.y=Math.PI;g.userData={type:"npc",service:serviceType};scene.add(g);return g}
+function makeNPC(x,z,shirtColor,serviceType){const g=new THREE.Group(),shirt=mat(shirtColor),hairMat=mat(0x49301f),eye=mat(0x211c19),apron=mat(0xe6d6ad),shoeMat=mat(0x302b2a);const torso=new THREE.Mesh(new THREE.SphereGeometry(.5,22,16),shirt);torso.position.y=1.25;torso.scale.set(1.02,1.12,.62);torso.castShadow=true;torso.receiveShadow=true;g.add(torso);const apronMesh=new THREE.Mesh(new THREE.BoxGeometry(.54,.62,.045),apron);apronMesh.position.set(0,1.12,.265);g.add(apronMesh);const apronPocket=new THREE.Mesh(new THREE.BoxGeometry(.24,.17,.035),mat(0xc8b27f));apronPocket.position.set(0,1.02,.3);g.add(apronPocket);for(const y of [1.27,1.43]){const button=new THREE.Mesh(new THREE.SphereGeometry(.035,8,6),mat(0xf3d275));button.position.set(0,y,.31);g.add(button);}const head=new THREE.Mesh(new THREE.SphereGeometry(.36,24,18),skin);head.position.y=2.05;head.castShadow=true;g.add(head);const nose=new THREE.Mesh(new THREE.SphereGeometry(.055,10,8),skin);nose.position.set(0,2.02,.34);g.add(nose);const mouth=new THREE.Mesh(new THREE.BoxGeometry(.13,.025,.025),mat(0x633b32));mouth.position.set(0,1.91,.345);g.add(mouth);const hair=new THREE.Mesh(new THREE.SphereGeometry(.37,16,10),hairMat);hair.scale.set(1,.48,1);hair.position.set(0,2.29,-.015);g.add(hair);const cap=new THREE.Mesh(new THREE.CylinderGeometry(.28,.34,.12,16),mat(0x344d63));cap.position.y=2.48;g.add(cap);for(const side of [-1,1]){const e=new THREE.Mesh(new THREE.SphereGeometry(.045,10,8),eye);e.position.set(side*.13,2.08,.32);g.add(e);const arm=new THREE.Mesh(new THREE.CylinderGeometry(.12,.15,.78,10),shirt);arm.position.set(side*.58,1.28,0);arm.rotation.z=side*.16;g.add(arm);const hand=new THREE.Mesh(new THREE.SphereGeometry(.13,12,10),skin);hand.position.set(side*.61,.91,.02);g.add(hand);const leg=new THREE.Mesh(new THREE.CylinderGeometry(.13,.17,.68,12),pants);leg.position.set(side*.22,.42,0);g.add(leg);const foot=new THREE.Mesh(new THREE.BoxGeometry(.3,.16,.42),shoeMat);foot.position.set(side*.22,.1,.07);g.add(foot)}g.position.set(x,0,z);g.rotation.y=Math.PI;g.userData={type:"npc",service:serviceType};scene.add(g);return g}
 makeNPC(-21,53,0x9b382c,'forge');makeNPC(-7,53,0x496b9c,'items');makeNPC(7,53,0x3e9b46,'seeds');makeNPC(21,53,0x76513b,'market');
 // Trash bin beside the service shops: discard the currently selected inventory item.
 const trash=box(26,0.8,51,1.1,1.6,1.1,mat(0x59666c));trash.userData={type:'trash'};box(26,1.65,51,1.25,.18,1.2,mat(0x303b40));label('МУСОРКА',26,48.8);
@@ -190,23 +281,73 @@ const caveDark=mat(0x101923),caveStone=mat(0x59636b),torchMat=mat(0xffa52b),oreM
 box(38,1.7,79,10,5.8,1.2,caveStone);box(38,1.0,78.2,4.8,3.8,.3,caveDark);box(34.8,3.4,78.9,1.8,1.8,1.4,caveStone);box(41.2,3.4,78.9,1.8,1.8,1.4,caveStone);box(38,4.5,78.9,8.2,1.5,1.5,caveStone);sphere(34.6,2,77.7,.42,torchMat);sphere(41.4,2,77.7,.42,torchMat);label('ВХОД В ШАХТУ',38,75.2);
 const minePortal=sphere(38,1.2,77.4,1.05,mat(0x43d9db));minePortal.userData={type:'portal',to:'mine'};
 // Large underground chamber with walls, lit crystals, mineable stone boulders and hidden ore pockets.
-box(38,-8.4,104,140,.8,140,mat(0x514b45));box(38,-3.6,34,140,9,1.4,caveStone);box(38,-3.6,174,140,9,1.4,caveStone);box(-32,-3.6,104,1.4,9,140,caveStone);box(108,-3.6,104,1.4,9,140,caveStone);
+const caveFloor=box(38,-8.4,104,140,.8,140,mat(0x514b45));caveFloor.castShadow=false;box(38,-3.6,34,140,9,1.4,caveStone);box(38,-3.6,174,140,9,1.4,caveStone);box(-32,-3.6,104,1.4,9,140,caveStone);box(108,-3.6,104,1.4,9,140,caveStone);
 for(let i=0;i<8;i++){let x=25+(i%4)*8,z=88+Math.floor(i/4)*24;let crystal=new THREE.Mesh(new THREE.OctahedronGeometry(.75),mat([0x4bd5e8,0x8b7bdf,0x55c98b][i%3]));crystal.position.set(x,-5.7,z);crystal.rotation.y=i;scene.add(crystal);}
 // Cave roof, timber supports, stalactites and luminous crystal clusters.
-box(38,-.72,104,140,1.7,140,mat(0x303b45)); // Сплошная крыша над всей шахтой: с поверхности провалиться внутрь нельзя
+// Убрана сплошная плита над камерой шахты: она перекрывала обзор подземелья.
 for(let z of [52,78,104,130,156]){for(let x of [-18,94]){box(x,-4.1,z,.8,7.2,.8,wood);box(x,-.7,z,1.5,.55,1.5,wood)}} // Убраны поперечные балки над проходом шахты
 // Убраны низкие шипы/сталактиты, чтобы не мешали камере и движению.
 for(let i=0;i<12;i++){let x=12+Math.random()*52,z=78+Math.random()*52;let crystal=new THREE.Mesh(new THREE.OctahedronGeometry(.35+Math.random()*.35),mat([0x39d9e8,0x9a75ff,0x54d69b][i%3]));crystal.position.set(x,-7.2,z);crystal.rotation.set(Math.random(),Math.random(),Math.random());scene.add(crystal)}
+// Faceted rock shelves break up the square room walls and make the mine feel like a cavern.
+const cavernRockMat=new THREE.MeshStandardMaterial({color:0x50565c,roughness:.98});
+for(let i=0;i<36;i++){
+  const side=i%4,segment=Math.floor(i/4),rock=new THREE.Mesh(new THREE.DodecahedronGeometry(1.65+Math.random()*1.2,1),cavernRockMat);
+  if(side===0){rock.position.set(-28,-7.35,44+segment*14);rock.scale.set(1.2,1.55,1.8);}
+  else if(side===1){rock.position.set(104,-7.35,44+segment*14);rock.scale.set(1.2,1.55,1.8);}
+  else if(side===2){rock.position.set(-22+segment*14,-7.35,39);rock.scale.set(1.8,1.55,1.2);}
+  else{rock.position.set(-22+segment*14,-7.35,169);rock.scale.set(1.8,1.55,1.2);}
+  rock.rotation.set(Math.random()*.35,Math.random()*Math.PI,Math.random()*.25);
+  rock.castShadow=false;rock.receiveShadow=true;scene.add(rock);
+}
 for(let [x,z] of [[13,80],[63,80],[13,128],[63,128]]){let lamp=new THREE.PointLight(0x63dff0,1.25,19);lamp.position.set(x,-4.8,z);scene.add(lamp);sphere(x,-4.8,z,.18,torchMat)}
 const mineNodes=[];
-function makeMineRock(x,z,hiddenKind='Камень'){let rock=sphere(x,-7.7,z,1.15+Math.random()*.35,oreMats[hiddenKind]||oreMats['Камень']);rock.scale.set(1.2,.9,1);rock.userData={type:'mineRock',hp:1,hiddenKind};mineNodes.push(rock);return rock;}
+function makeMineRock(x,z,hiddenKind='Камень'){let rock=sphere(x,-7.7,z,1.15+Math.random()*.35,oreMats[hiddenKind]||oreMats['Камень']);rock.castShadow=false;rock.receiveShadow=false;rock.scale.set(1.2,.9,1);rock.userData={type:'mineRock',hp:1,hiddenKind};mineNodes.push(rock);return rock;}
 for(let i=0;i<220;i++){let x=-25+Math.random()*126,z=42+Math.random()*124,roll=Math.random(),kind=roll<.46?'Камень':roll<.67?'Уголь':roll<.82?'Железо':roll<.90?'Медь':roll<.96?'Олово':roll<.985?'Золото':roll<.997?'Алмаз':'Дамасская руда';makeMineRock(x,z,kind)}
+const oreVeinColors={'Камень':0x9ca9b5,'Уголь':0x65707a,'Железо':0xc6d4df,'Дамасская руда':0x819dff,'Медь':0xff985b,'Олово':0xe1edf2,'Золото':0xffdf63,'Алмаз':0x75fff1};
+const oreVeinGeometry=new THREE.OctahedronGeometry(.19,0),oreVeinMeshes={},oreVeinDummy=new THREE.Object3D();
+for(const [kind,color] of Object.entries(oreVeinColors)){
+  const count=mineNodes.filter(rock=>rock.userData.hiddenKind===kind).length*3;
+  if(!count)continue;
+  const material=new THREE.MeshStandardMaterial({color,emissive:color,emissiveIntensity:.16,roughness:.38,metalness:.18});
+  const veins=new THREE.InstancedMesh(oreVeinGeometry,material,count);veins.count=0;veins.frustumCulled=false;scene.add(veins);oreVeinMeshes[kind]=veins;
+}
+for(const rock of mineNodes){rock.visible=false;rock.userData.veinSlots=[];
+  const veins=oreVeinMeshes[rock.userData.hiddenKind];if(!veins)continue;
+  const radius=rock.geometry.parameters.radius||1.2;
+  for(let i=0;i<3;i++){
+    const angle=i*Math.PI*2/3+Math.random()*.3;
+    oreVeinDummy.position.set(rock.position.x+Math.cos(angle)*radius*rock.scale.x*.42,rock.position.y+radius*rock.scale.y*.82,rock.position.z+Math.sin(angle)*radius*rock.scale.z*.42);
+    oreVeinDummy.rotation.set(.25,angle,angle*.4);oreVeinDummy.scale.set(.8,1.45,.8);oreVeinDummy.updateMatrix();
+    rock.userData.veinSlots.push({mesh:veins,index:veins.count});veins.setMatrixAt(veins.count,oreVeinDummy.matrix);veins.count++;
+  }
+}
+for(const veins of Object.values(oreVeinMeshes)){veins.instanceMatrix.needsUpdate=true;veins.visible=false;}
 const mineExit=sphere(38,-7.1,82.5,2.7,mat(0x43d9db));mineExit.userData={type:'portal',to:'surface'};label('ВЫХОД',38,82);
 // Underground critters patrol the cave; approaching them triggers a harmless encounter/reward.
-const mineMobs=[];for(let i=0;i<18;i++){let g=new THREE.Group(),body=new THREE.Mesh(new THREE.SphereGeometry(.55,14,10),mat([0x7d8c49,0x9a6d55,0x7867a9][i%3]));body.scale.set(1.2,.7,1);g.add(body);for(let q of [-1,1]){let eye=new THREE.Mesh(new THREE.SphereGeometry(.09,8,6),mat(0xffe6a1));eye.position.set(q*.25,.18,.43);g.add(eye)}g.position.set(-20+Math.random()*116,-7.8,48+Math.random()*112);g.userData={type:'mineMob',hp:7,combatCooldown:0};scene.add(g);mineMobs.push(g)}
+const mineMobPalettes=[[0x798c4b,0xc3d39a,0xd7f9a5],[0xa46e52,0xe2ba91,0xffd49c],[0x776aab,0xc9b8ee,0xd9d3ff]];
+const mineMobEyes=mat(0xfff1cc),mineMobPupils=mat(0x171820),mineMobClaws=mat(0x413b3d);
+const mineMobs=[];
+for(let i=0;i<18;i++){
+  const family=i%mineMobPalettes.length,[fur,belly,glow]=mineMobPalettes[family],bodyMat=mat(fur),bellyMat=mat(belly),glowMat=mat(glow),g=new THREE.Group();
+  const body=new THREE.Mesh(new THREE.SphereGeometry(.55,20,14),bodyMat);body.scale.set(1.22,.78,1.05);body.position.y=.36;body.castShadow=true;g.add(body);
+  const chest=new THREE.Mesh(new THREE.SphereGeometry(.37,16,12),bellyMat);chest.scale.set(.86,.82,.4);chest.position.set(0,.29,.43);g.add(chest);
+  const head=new THREE.Mesh(new THREE.SphereGeometry(.31,18,14),bodyMat);head.position.set(0,.63,.39);head.castShadow=true;g.add(head);
+  const muzzle=new THREE.Mesh(new THREE.SphereGeometry(.16,12,10),bellyMat);muzzle.scale.set(1,.72,.72);muzzle.position.set(0,.52,.67);g.add(muzzle);
+  for(const side of [-1,1]){
+    const eye=new THREE.Mesh(new THREE.SphereGeometry(.075,10,8),mineMobEyes);eye.position.set(side*.14,.72,.64);g.add(eye);
+    const pupil=new THREE.Mesh(new THREE.SphereGeometry(.036,8,6),mineMobPupils);pupil.position.set(side*.14,.72,.7);g.add(pupil);
+    const ear=new THREE.Mesh(new THREE.ConeGeometry(.12,.34,8),family===2?glowMat:bodyMat);ear.position.set(side*.22,.95,.32);ear.rotation.z=side*-.22;g.add(ear);
+  }
+  if(family===0)for(const side of [-1,1]){const horn=new THREE.Mesh(new THREE.ConeGeometry(.08,.27,7),glowMat);horn.position.set(side*.13,1.03,.34);g.add(horn);}
+  for(const x of [-.32,.32])for(const z of [-.29,.3]){const leg=new THREE.Mesh(new THREE.CylinderGeometry(.065,.085,.27,8),mineMobClaws);leg.position.set(x,.12,z);g.add(leg);}
+  const tail=new THREE.Mesh(new THREE.ConeGeometry(.1,.42,8),bodyMat);tail.position.set(0,.37,-.63);tail.rotation.x=-1.05;g.add(tail);
+  for(let spot=0;spot<3;spot++){const mark=new THREE.Mesh(new THREE.SphereGeometry(.055,8,6),glowMat);mark.position.set((spot-1)*.2,.73,-.08);g.add(mark);}
+  g.position.set(-20+Math.random()*116,-7.8,48+Math.random()*112);g.userData={type:'mineMob',hp:7,combatCooldown:0};g.visible=false;scene.add(g);mineMobs.push(g);
+}
 // Twelve larger boss arenas with several distinct silhouettes and colors.
 const bosses=[];const bossProjectiles=[];
 const bossTypes=[
+ {name:'Пушистый слизень',color:0x78d86b,scale:.72,kind:0,hp:36},{name:'Каменный жук',color:0xa38560,scale:.84,kind:1,hp:54},
  {name:'Лесной голем',color:0x4c8b45,scale:1.0,kind:0,hp:90},{name:'Каменный титан',color:0x818b91,scale:1.25,kind:1,hp:120},
  {name:'Лавовый зверь',color:0xd85b32,scale:1.12,kind:2,hp:110},{name:'Кристальный страж',color:0x54b8d5,scale:1.05,kind:3,hp:115},
  {name:'Пустынный скорпион',color:0xc99a42,scale:1.1,kind:4,hp:125},{name:'Лунный волк',color:0x7774b8,scale:1.0,kind:5,hp:180},
@@ -245,7 +386,7 @@ function makeBossModel(info,x,z){
  if(info.name.includes('Голубь с токсичным зелёным подарком')){let gift=new THREE.Mesh(new THREE.BoxGeometry(.8,.8,.65),mat(0x24b84a));gift.position.set(0,1.45,-.75);g.add(gift);let ribbon=new THREE.Mesh(new THREE.BoxGeometry(.14,.84,.68),mat(0xd8ff55));ribbon.position.set(0,1.45,-.75);g.add(ribbon);let bow=new THREE.Mesh(new THREE.TorusGeometry(.22,.07,6,12),mat(0xd8ff55));bow.position.set(0,1.92,-.75);g.add(bow)}if(info.name.includes('Дракон')){for(let side of [-1,1]){let horn=new THREE.Mesh(new THREE.ConeGeometry(.18,.95,8),mat(0x273b76));horn.position.set(side*.38,3.35,-.1);horn.rotation.z=side*-.35;g.add(horn)}}
  g.scale.setScalar(sc);g.position.set(x,0,z);g.userData.limbs=[];g.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;if(o.geometry.type==='CylinderGeometry'&&o.position.y>1.0&&Math.abs(o.position.x)>0.8)g.userData.limbs.push(o)}});scene.add(g);return g;
 }
-for(let i=0;i<bossTypes.length;i++){let a=Math.random()*Math.PI*2,r=122+Math.random()*42,x=Math.cos(a)*r,z=Math.sin(a)*r;let arena=new THREE.Mesh(new THREE.CylinderGeometry(13,14,.7,32),mat(0x648b55));arena.position.set(x,-.1,z);arena.receiveShadow=true;scene.add(arena);let b=makeBossModel(bossTypes[i],x,z);b.userData={type:'boss',hp:bossTypes[i].hp,maxHp:bossTypes[i].hp,bossName:bossTypes[i].name,ability:i%4,attackCooldown:0,baseY:0,homeX:x,homeZ:z};bosses.push(b);let tag=label(bossTypes[i].name.toUpperCase(),x,z-13);tag.position.y=5.1;b.userData.nameTag=tag}
+for(let i=0;i<bossTypes.length;i++){let a=Math.random()*Math.PI*2,r=122+Math.random()*42,x=Math.cos(a)*r,z=Math.sin(a)*r;let arena=new THREE.Mesh(new THREE.CylinderGeometry(13,14,.7,32),mat(0x648b55));arena.position.set(x,-.1,z);arena.receiveShadow=true;scene.add(arena);let b=makeBossModel(bossTypes[i],x,z);b.userData={type:'boss',hp:bossTypes[i].hp,maxHp:bossTypes[i].hp,bossName:bossTypes[i].name,ability:i%4,attackCooldown:0,baseY:0,homeX:x,homeZ:z,arena};bosses.push(b);let tag=label(bossTypes[i].name.toUpperCase(),x,z-13);tag.position.y=5.1;b.userData.nameTag=tag}
 // Cave bosses guarding rare crystals, including the acid boss that unlocks bronze tools.
 for(let i=0;i<4;i++){let info=[{name:'ПОДЗЕМНЫЙ КОЛОСС',color:0x66727d,scale:1.8,kind:1,hp:900},{name:'КРИСТАЛЬНЫЙ ДРАКОН',color:0x55cce0,scale:1.7,kind:3,hp:1100},{name:'ЛАВОВЫЙ ТИТАН',color:0xc94b27,scale:2,kind:2,hp:1400},{name:'КИСЛОТНЫЙ БОСС',color:0x9bd52d,scale:1.75,kind:0,hp:1050}][i],x=[21,55,38,12][i],z=[112,112,91,92][i],b=makeBossModel(info,x,z);b.position.y=-7.7;b.userData={type:'boss',hp:info.hp,maxHp:info.hp,bossName:info.name,ability:i,attackCooldown:0,strikeCooldown:0,baseY:-7.7,mineBoss:true,homeX:x,homeZ:z};bosses.push(b);let tag=label(info.name,x,z-3);tag.position.y=-2.2;b.userData.nameTag=tag}
 for(const info of [{name:'РУДНЫЙ ГОЛЕМ',color:0xb47c4b,scale:2.1,kind:1,hp:1800},{name:'КРИСТАЛЬНЫЙ СТРАЖ',color:0x62dce8,scale:1.9,kind:3,hp:2300}]){let x=info.name==='РУДНЫЙ ГОЛЕМ'?-12:88,z=info.name==='РУДНЫЙ ГОЛЕМ'?145:145,b=makeBossModel(info,x,z);b.position.y=-7.7;b.userData={type:'boss',hp:info.hp,maxHp:info.hp,bossName:info.name,ability:5,attackCooldown:0,strikeCooldown:0,baseY:-7.7,mineBoss:true,homeX:x,homeZ:z};bosses.push(b);let tag=label(info.name,x,z-3);tag.position.y=-2.2;b.userData.nameTag=tag}
@@ -305,16 +446,39 @@ let hatchTaps=0,hatchReady=false;const hatchPets=[{name:'Котёнок',emoji:'
 window.selectItem=(k)=>{selected=k;if(k==='Яйцо'){openHatch();return}updateUI()};
 function modal(title,html){document.getElementById('mt').textContent=title;document.getElementById('mb').innerHTML=html;document.getElementById('modal').style.display='block'}window.closeModal=()=>document.getElementById('modal').style.display='none';
 function near(o,d=3.5){return player.position.distanceTo(o.position)<d}
-window.__petWorldFindTargetImpl=function(){let best=null,dist=999;const add=(o,hint,act)=>{let d=player.position.distanceTo(o.position);if(d<dist&&d<(o.userData.type==='portal'?6:4.8)){best={o,hint,act};dist=d}};scene.traverse(o=>{if(['ore','egg','boss','portal','mineRock','mineMob','farmExpand','trash','npc'].includes(o.userData.type))add(o,o.userData.type==='ore'?'Добыть: '+o.userData.kind:o.userData.type==='egg'?'Яйцо '+(o.userData.rarity||'')+' — '+o.userData.cost+' монет':o.userData.type==='boss'?'Питомец атакует босса автоматически':o.userData.type==='portal'?(o.userData.to==='mine'?'Войти в шахту':'Выйти из шахты'):o.userData.type==='mineRock'?'Зажми, чтобы добывать киркой · шахта' :o.userData.type==='trash'?'Выбросить выбранный предмет':o.userData.type==='npc'?'Поговорить с продавцом':'Подойти к пещерному мобу',()=>{if(o.userData.type==='farmExpand'){let f=o.userData.farm;{const cost=f.expansionLevel>=2?Infinity:(f.expanded?15000:4500);if(f.expansionLevel>=2){say('Ферма уже максимального размера')}else if(coins>=cost){coins-=cost;f.expanded=true;f.expansionLevel=(f.expansionLevel||0)+1;buildFarmPlot(f);say(f.expansionLevel===1?'Ферма расширена!':'Ферма расширена до максимума!');updateUI()}else say('Нужно '+cost+' монет для расширения')}}else if(o.userData.type==='npc'){openService(o.userData.service)}else if(o.userData.type==='trash'){if(selected&&(inventory[selected]||0)>0){if(confirm('Выбросить '+selected+' ×'+inventory[selected]+'?')){inventory[selected]=0;updateUI();say('Предмет выброшен')}else say('Отмена')}else say('Выбери предмет в инвентаре')}else interact(o)})});for(const c of crops){let d=player.position.distanceTo(c.mesh.position);if(d<5&&d<dist){dist=d;best={hint:'Осмотреть '+c.kind,act:()=>window.inspectCrop(c)}}}services.forEach(o=>{let d=player.position.distanceTo(o.position);if(d<9&&d<dist){dist=d;best={hint:({forge:'Кузница — поговорить с кузнецом',items:'Магазин предметов',seeds:'Магазин семян — поговорить с продавцом',market:'Рынок — поговорить с торговцем'})[o.userData.service],act:()=>openService(o.userData.service)}}});crops.forEach(c=>{let d=player.position.distanceTo(c.mesh.position);if(d<3&&d<dist){dist=d;best={hint:c.ready?'Собрать урожай':'Растёт: '+Math.ceil(Math.max(0,c.growthSeconds-(performance.now()-c.time)/1000))+' сек. осталось',act:()=>{if(c.ready){let fruitQty=Math.max(1,Math.floor((c.fruitCount||1)*Math.max(1,c.sizeMultiplier||1)*(c.mutation==='Большой'?1.35:1)));let fruitMutation=fruitMutationPool.find(q=>Math.random()<Math.min(.18,q[1]+(Date.now()<activeWeatherUntil?(activeWeatherBonus.fruit||0):0)));if(fruitMutation){let specialName=c.kind+' · '+fruitMutation[0];inventory[specialName]=(inventory[specialName]||0)+fruitQty;inventory[c.kind]=(inventory[c.kind]||0)+Math.max(0,fruitQty-1);say('Мутация плодов: '+fruitMutation[0]+'!')}else inventory[c.kind]=(inventory[c.kind]||0)+fruitQty;if(c.mutation&&c.mutation!=='Обычное')say('Урожай с мутацией: '+c.mutation);scene.remove(c.mesh);if(c.tag)scene.remove(c.tag);crops.splice(crops.indexOf(c),1);updateUI()}else say('Ещё не созрело')}}}});for(const c of crops){if(!c.ready||!c.fruitMeshes)continue;for(let i=c.fruitMeshes.length-1;i>=0;i--){const f=c.fruitMeshes[i];if(!f||!f.parent)continue;const wp=new THREE.Vector3();f.getWorldPosition(wp);const d=player.position.distanceTo(wp);if(d<3.6&&d<dist){dist=d;best={hint:'🍎 Собрать '+c.kind,act:()=>{inventory[c.kind]=(inventory[c.kind]||0)+1;c.mesh.remove(f);c.fruitMeshes.splice(c.fruitMeshes.indexOf(f),1);updateUI();say('Собрано: '+c.kind+' ×1');if(c.fruitMeshes.length===0){scene.remove(c.mesh);if(c.tag)scene.remove(c.tag);const ix=crops.indexOf(c);if(ix>=0)crops.splice(ix,1);}}};}}}if(dist<9){currentTarget=best}else currentTarget=null}
+window.__petWorldFindTargetImpl=function(){let best=null,dist=999;const add=(o,hint,act)=>{let d=player.position.distanceTo(o.position);if(d<dist&&d<(o.userData.type==='portal'?6:4.8)){best={o,hint,act};dist=d}};scene.traverse(o=>{if(['ore','egg','boss','portal','mineRock','mineMob','farmExpand','trash','npc'].includes(o.userData.type))add(o,o.userData.type==='ore'?'Добыть: '+o.userData.kind:o.userData.type==='egg'?'Яйцо '+(o.userData.rarity||'')+' — '+o.userData.cost+' монет':o.userData.type==='boss'?'Питомец атакует босса автоматически':o.userData.type==='portal'?(o.userData.to==='mine'?'Войти в шахту':o.userData.to==='star'?(starWorldUnlocked?'Портал в Звёздный мир':'Портал в Звёздный мир · нужен кристальный ключ'):'Выйти из шахты'):o.userData.type==='mineRock'?'Зажми, чтобы добывать киркой · шахта' :o.userData.type==='trash'?'Выбросить выбранный предмет':o.userData.type==='npc'?'Поговорить с продавцом':'Подойти к пещерному мобу',()=>{if(o.userData.type==='farmExpand'){let f=o.userData.farm;{const cost=f.expansionLevel>=2?Infinity:(f.expanded?15000:4500);if(f.expansionLevel>=2){say('Ферма уже максимального размера')}else if(coins>=cost){coins-=cost;f.expanded=true;f.expansionLevel=(f.expansionLevel||0)+1;buildFarmPlot(f);say(f.expansionLevel===1?'Ферма расширена!':'Ферма расширена до максимума!');updateUI()}else say('Нужно '+cost+' монет для расширения')}}else if(o.userData.type==='npc'){openService(o.userData.service)}else if(o.userData.type==='trash'){if(selected&&(inventory[selected]||0)>0){if(confirm('Выбросить '+selected+' ×'+inventory[selected]+'?')){inventory[selected]=0;updateUI();say('Предмет выброшен')}else say('Отмена')}else say('Выбери предмет в инвентаре')}else interact(o)})});for(const c of crops){let d=player.position.distanceTo(c.mesh.position);if(d<5&&d<dist){dist=d;best={hint:'Осмотреть '+c.kind,act:()=>window.inspectCrop(c)}}}services.forEach(o=>{let d=player.position.distanceTo(o.position);if(d<9&&d<dist){dist=d;best={hint:({forge:'Кузница — поговорить с кузнецом',items:'Магазин предметов',seeds:'Магазин семян — поговорить с продавцом',market:'Рынок — поговорить с торговцем'})[o.userData.service],act:()=>openService(o.userData.service)}}});crops.forEach(c=>{let d=player.position.distanceTo(c.mesh.position);if(d<3&&d<dist){dist=d;best={hint:c.ready?'Собрать урожай':'Растёт: '+Math.ceil(Math.max(0,c.growthSeconds-(performance.now()-c.time)/1000))+' сек. осталось',act:()=>{if(c.ready){let fruitQty=Math.max(1,Math.floor((c.fruitCount||1)*Math.max(1,c.sizeMultiplier||1)*(c.mutation==='Большой'?1.35:1)));let fruitMutation=rollFruitMutationV40();if(fruitMutation){let specialName=c.kind+' · '+fruitMutation[0];inventory[specialName]=(inventory[specialName]||0)+fruitQty;inventory[c.kind]=(inventory[c.kind]||0)+Math.max(0,fruitQty-1);say('Мутация плодов: '+fruitMutation[0]+'!')}else inventory[c.kind]=(inventory[c.kind]||0)+fruitQty;if(c.mutation&&c.mutation!=='Обычное')say('Урожай с мутацией: '+c.mutation);scene.remove(c.mesh);if(c.tag)scene.remove(c.tag);crops.splice(crops.indexOf(c),1);updateUI()}else say('Ещё не созрело')}}}});for(const c of crops){if(!c.ready||!c.fruitMeshes)continue;for(let i=c.fruitMeshes.length-1;i>=0;i--){const f=c.fruitMeshes[i];if(!f||!f.parent)continue;const wp=new THREE.Vector3();f.getWorldPosition(wp);const d=player.position.distanceTo(wp);if(d<3.6&&d<dist){dist=d;best={hint:'🍎 Собрать '+c.kind,act:()=>{const fruitMutation=rollFruitMutationV40();if(fruitMutation){const mutatedFruit=c.kind+' · '+fruitMutation[0];inventory[mutatedFruit]=(inventory[mutatedFruit]||0)+1;say('Мутация плодов: '+fruitMutation[0]+'!')}else inventory[c.kind]=(inventory[c.kind]||0)+1;c.mesh.remove(f);c.fruitMeshes.splice(c.fruitMeshes.indexOf(f),1);updateUI();say('Собрано: '+c.kind+' ×1');if(c.fruitMeshes.length===0){scene.remove(c.mesh);if(c.tag)scene.remove(c.tag);const ix=crops.indexOf(c);if(ix>=0)crops.splice(ix,1);}}};}}}if(dist<9){currentTarget=best}else currentTarget=null}
 window.findTarget=findTarget;
-let toastTimer=0;function say(t){const el=document.getElementById('toast');if(!el)return;el.textContent=String(t);el.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove('show'),2300);}
-function teleportMine(to){if(to==='mine'){player.position.set(38,-7.7,80);say('Ты в шахте! Ломай камни — за ними спрятаны руды.')}else{player.position.set(38,0,71);say('Ты вернулся на остров.')}pet.position.set(player.position.x+1,player.position.y,player.position.z+1);}
+let toastTimer=0;function say(t,duration=2300){const el=document.getElementById('toast');if(!el)return;el.textContent=String(t);el.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove('show'),duration);}
+function teleportMine(to){if(to==='mine'){currentWorld='mine';player.position.set(38,-7.7,80);say('Ты в шахте! Ломай камни — за ними спрятаны руды.')}else if(to==='star'){currentWorld='star';secondWorldGroup.visible=true;player.position.set(480,0,454);say('Добро пожаловать на Звёздные острова! Собирай кристаллы и остерегайся хранителя.')}else{const leavingStar=currentWorld==='star';if(leavingStar)secondWorldGroup.visible=false;currentWorld='surface';player.position.set(leavingStar?82:38,0,leavingStar?91:71);say('Ты вернулся на остров.')}for(const b of bosses){const inWorld=bossWorldOf(b)===currentWorld;b.visible=inWorld;if(b.userData.nameTag)b.userData.nameTag.visible=inWorld;if(b.userData.arena)b.userData.arena.visible=inWorld;}for(const rock of mineNodes)rock.visible=currentWorld==='mine';for(const mob of mineMobs)mob.visible=currentWorld==='mine';for(const veins of Object.values(oreVeinMeshes))veins.visible=currentWorld==='mine';pet.position.set(player.position.x+1,player.position.y,player.position.z+1);}
+const teleportMineBeforeWaterV1=teleportMine;
+teleportMine=function(to){const surfaceRespawn=to==='surface'&&currentWorld==='surface'&&Date.now()-(Number(window.lastBossContactAtV1)||0)<1500;const result=teleportMineBeforeWaterV1(to);water.visible=currentWorld!=='mine';for(const boss of bosses)if(boss.userData.scenery)boss.userData.scenery.visible=!!boss.parent&&bossWorldOf(boss)===currentWorld;if(surfaceRespawn){petRoster.forEach(function(record){record.xp=(Number(record.xp)||0)+1;});updateUI();say('После боя каждый питомец получил +1 XP.');}return result;};
 function oreCry(kind){try{let C=window.AudioContext||window.webkitAudioContext;if(!C)return;let a=window.__oreAudio||(window.__oreAudio=new C()),osc=a.createOscillator(),gain=a.createGain();let tones={'Камень':170,'Уголь':240,'Железо':390,'Медь':330,'Олово':420,'Золото':520,'Алмаз':760,'Дамасская руда':620};osc.frequency.value=tones[kind]||300;osc.type='triangle';gain.gain.setValueAtTime(.055,a.currentTime);gain.gain.exponentialRampToValueAtTime(.001,a.currentTime+.18);osc.connect(gain);gain.connect(a.destination);osc.start();osc.stop(a.currentTime+.19)}catch(e){}}
 function mineDurationFor(kind){let base={'Камень':16000,'Уголь':22000,'Медь':30000,'Олово':32000,'Железо':44000,'Золото':62000,'Алмаз':85000,'Дамасская руда':115000}[kind]||16000;let tier=['Каменная кирка','Бронзовая кирка','Железная кирка','Золотая кирка','Стальная кирка','Дамасская кирка'].findIndex(k=>(inventory[k]||0)>0);return Math.round(base*Math.pow(.88,Math.max(0,tier)))}
-function breakMineRock(o){if(!o||!o.parent||o.userData.type!=='mineRock')return;let u=o.userData,kind=u.hiddenKind||'Камень';let tier=['Каменная кирка','Бронзовая кирка','Железная кирка','Золотая кирка','Стальная кирка','Дамасская кирка'].findIndex(k=>(inventory[k]||0)>0);let required={'Камень':0,'Уголь':0,'Медь':0,'Олово':0,'Железо':1,'Золото':2,'Алмаз':3,'Дамасская руда':4}[kind]??0;if(tier<required){say('Для этой руды нужна '+['Каменная','Бронзовая','Железная','Золотая','Стальная','Дамасская'][required]+' кирка');return}oreCry(kind);u.hp=0;if(kind==='Камень'){let stoneGain=5+(Date.now()<activeWeatherUntil?activeWeatherBonus.stone:0);inventory['Камень']=(inventory['Камень']||0)+stoneGain;say('Камень добыт: +'+stoneGain)}else{inventory['Камень']=(inventory['Камень']||0)+2;let nug=sphere(o.position.x,-7.1,o.position.z,.48,oreMats[kind]);nug.userData={type:'ore',kind};mineNodes.push(nug);say('Найдена руда: '+kind)}scene.remove(o);mineNodes.splice(mineNodes.indexOf(o),1);updateUI()}
+function breakMineRock(o){
+ if(!o||!o.parent||o.userData.type!=='mineRock')return;
+ const u=o.userData,kind=u.hiddenKind||'Камень';
+ const pickaxeOrder=['Каменная кирка','Медная кирка','Бронзовая кирка','Железная кирка','Золотая кирка','Стальная кирка','Дамасская кирка','Алмазная кирка'];
+ const tier=pickaxeOrder.reduce((best,name,index)=>(inventory[name]||0)>0?Math.max(best,index):best,-1);
+ const required={'Камень':0,'Уголь':0,'Медь':0,'Олово':0,'Железо':2,'Золото':3,'Алмаз':4,'Дамасская руда':5}[kind]??0;
+ if(tier<required){say('Для этой руды нужна '+(pickaxeOrder[required]||'улучшенная кирка'));return}
+ oreCry(kind);u.hp=0;
+ if(kind==='Камень'){
+  const stoneGain=5+(Date.now()<activeWeatherUntil?activeWeatherBonus.stone:0);
+  inventory['Камень']=(inventory['Камень']||0)+stoneGain;say('Камень добыт: +'+stoneGain);
+ }else{
+  inventory['Камень']=(inventory['Камень']||0)+2;
+  const nug=sphere(o.position.x,-7.1,o.position.z,.48,oreMats[kind]);
+  nug.userData={type:'ore',kind};mineNodes.push(nug);say('Найдена руда: '+kind);
+ }
+ if(u.veinSlots){
+  oreVeinDummy.position.set(0,0,0);oreVeinDummy.rotation.set(0,0,0);oreVeinDummy.scale.setScalar(0);oreVeinDummy.updateMatrix();
+  for(const slot of u.veinSlots){slot.mesh.setMatrixAt(slot.index,oreVeinDummy.matrix);slot.mesh.instanceMatrix.needsUpdate=true}
+ }
+ scene.remove(o);mineNodes.splice(mineNodes.indexOf(o),1);updateUI();
+}
 window.findTarget=window.findTarget||function(){return null};
 window.doCurrentInteraction=()=>{window.findTarget();if(currentTarget&&currentTarget.act)currentTarget.act()};
-function interact(o){let u=o.userData;if(u.type==='ore'){inventory[u.kind]=(inventory[u.kind]||0)+1;scene.remove(o);say('Добыто: '+u.kind);updateUI()}else if(u.type==='egg'){if(coins>=u.cost){coins-=u.cost;inventory['Яйцо']++;window.currentEggTier=u.rarity||'Обычный';selected='Яйцо';scene.remove(o);if(u.tag)scene.remove(u.tag);say('Яйцо куплено! Нажми на яйцо в инвентаре, чтобы открыть.');updateUI()}else say('Не хватает монет')}else if(u.type==='portal'){teleportMine(u.to)}else if(u.type==='mineRock'){say('Зажми на камне, чтобы добывать киркой')}else if(u.type==='mineMob'){u.hp--;say('Питомец прогнал пещерного моба!');if(u.hp<=0){scene.remove(o);inventory['Камень']=(inventory['Камень']||0)+1;updateUI()}}else if(u.type==='boss'){say('Подойди поближе — питомец сам атакует босса.')}}
+function interact(o){let u=o.userData;if(u.type==='ore'){inventory[u.kind]=(inventory[u.kind]||0)+1;if(o.parent)o.parent.remove(o);const oreIndex=mineNodes.indexOf(o);if(oreIndex>=0)mineNodes.splice(oreIndex,1);say('Добыто: '+u.kind);updateUI()}else if(u.type==='egg'){if(coins>=u.cost){coins-=u.cost;inventory['Яйцо']++;window.currentEggTier=u.rarity||'Обычный';selected='Яйцо';scene.remove(o);if(u.tag)scene.remove(u.tag);say('Яйцо куплено! Нажми на яйцо в инвентаре, чтобы открыть.');updateUI()}else say('Не хватает монет')}else if(u.type==='portal'){if(u.to==='star'&&!starWorldUnlocked){if((inventory['Кристалл босса']||0)<1||(inventory['Кристалл']||0)<5){say('Портал требует 1 кристалл босса и 5 обычных кристаллов. Победи босса и собери кристаллы в шахте.');return}inventory['Кристалл босса']--;inventory['Кристалл']-=5;starWorldUnlocked=true;starGateLabel.userData.setText('ПОРТАЛ ОТКРЫТ\nВХОД БЕСПЛАТНЫЙ');try{localStorage.setItem('petWorldStarGateV1','true')}catch(e){console.warn('Portal progress could not be saved.',e)}updateUI()}teleportMine(u.to)}else if(u.type==='mineRock'){say('Зажми на камне, чтобы добывать киркой')}else if(u.type==='mineMob'){u.hp--;say('Питомец прогнал пещерного моба!');if(u.hp<=0){scene.remove(o);inventory['Камень']=(inventory['Камень']||0)+1;updateUI()}}else if(u.type==='boss'){say('Подойди поближе — питомец сам атакует босса.')}}
 
 let planting=false,lastPlantAt=0;
 const farmRaycaster=new THREE.Raycaster(),farmNdc=new THREE.Vector2(),farmPlane=new THREE.Plane(new THREE.Vector3(0,1,0),-.5);
@@ -326,8 +490,9 @@ function plantOnFarm(screenX,screenY){
  if(typeof screenX!=='number'||typeof screenY!=='number')return false;
  farmNdc.set((screenX/innerWidth)*2-1,-(screenY/innerHeight)*2+1);farmRaycaster.setFromCamera(farmNdc,camera);
  const hit=new THREE.Vector3();if(!farmRaycaster.ray.intersectPlane(farmPlane,hit))return false;
- const f=farms.find(q=>q.w&&q.d&&Math.abs(hit.x-q.x)<q.w/2-1.0&&Math.abs(hit.z-q.z)<q.d/2-1.0);
+ const f=farms.find(q=>q.w&&q.d&&(!q.world||q.world===currentWorld)&&Math.abs(hit.x-q.x)<q.w/2-1.0&&Math.abs(hit.z-q.z)<q.d/2-1.0);
  if(!f||player.position.distanceTo(new THREE.Vector3(f.x,player.position.y,f.z))>27)return false;
+ if(f.ownerId==='other'){say('Это участок другого игрока. Сажать можно только на своём участке.');return true;}
  planting=true;lastPlantAt=Date.now();setTimeout(()=>planting=false,280);
  const cropKey=selected.replace(' семена',''),cols=5,rows=4,cellW=(f.w-3)/cols,cellD=(f.d-3)/rows;
  let chosen=null,best=Infinity;
@@ -337,7 +502,6 @@ function plantOnFarm(screenX,screenY){
   if(d<best){best=d;chosen={x,z,slot}}
  }
  if(!chosen){say('На ферме нет свободного места');return true;}
- inventory[seedKey]--;
  const x=chosen.x,z=chosen.z,plant=new THREE.Group(),cropKind=cropKey;
  const cropInfo=(cropCatalog||[]).find(q=>q[0]===cropKind)||[cropKind,'🌱',500,1];
  const fruitColors={'Морковь':0xf18a27,'Клубника':0xe93655,'Малина':0xd92d75,'Черника':0x394db5,'Кокос':0x9b7049,'Драгон фрукт':0xe74791,'Ананас':0xd5a62b,'Виноград':0x7650b8,'Конфетное дерево':0xff76c9,'Сахарный тростник':0x65b95a,'Помело':0x9bc65b,'Арбуз':0x369c55,'Дыня':0xe6a34a,'Манго':0xf39b28,'Абрикос':0xf39b68,'Перец':0xd94a36,'Тыква':0xe87824,'Кабачок':0x5d9c4a};
@@ -372,14 +536,161 @@ window.smeltBronze=()=>{if((inventory['Медный слиток']||0)<1||(inven
 window.smeltSteel=()=>{if((inventory['Железо']||0)<5||(inventory['Уголь']||0)<5){say('Нужно 5 железа и 5 угля');return}inventory['Железо']-=5;inventory['Уголь']-=5;inventory['Стальной слиток']=(inventory['Стальной слиток']||0)+1;updateUI();openService('forge')};
 window.smeltDamascus=()=>{if((inventory['Стальной слиток']||0)<5){say('Нужно 5 стальных слитков');return}inventory['Стальной слиток']-=5;inventory['Дамасский слиток']=(inventory['Дамасский слиток']||0)+1;updateUI();openService('forge')};
 window.upgradePick=(name,ingot,qty,boss)=>{let order=['Бронзовая кирка','Железная кирка','Золотая кирка','Стальная кирка','Дамасская кирка'],idx=order.indexOf(name);let previous=idx===0?'Каменная кирка':order[idx-1];if((inventory[previous]||0)<1){say('Для крафта нужна '+previous);return}if((inventory[ingot]||0)<qty){say('Не хватает слитков');return}if(!window.defeatedBosses||!window.defeatedBosses.has(boss.toLowerCase())){say('Сначала победи босса: '+boss);return}inventory[ingot]-=qty;inventory[previous]=Math.max(0,(inventory[previous]||0)-1);for(const k of ['Каменная кирка','Бронзовая кирка','Железная кирка','Золотая кирка','Стальная кирка','Дамасская кирка'])if(k!==name)inventory[k]=0;inventory[name]=(inventory[name]||0)+1;updateUI();openService('forge');say('Улучшена кирка: '+name)};
-function shop(){modal('🛒 Магазин предметов',`<div class="shop-grid"><div class="shop-item"><span class="pic">⛏️</span><b>Каменная кирка</b><p>Стартовая кирка уже есть</p></div><div class="shop-item"><span class="pic">🍳</span><b>Кухня</b><button onclick="buy('Кухня',6500)">Купить · 2400</button></div><div class="shop-item"><span class="pic">🛏️</span><b>Лежанка питомца</b><button onclick="buy('Кровать',4200)">Купить · 1700</button></div><div class="shop-item"><span class="pic">🚿</span><b>Лейка</b><button onclick="buy('Лейка',1800)">Купить · 950</button></div><div class="shop-item"><span class="pic">🧪</span><b>Удобрение</b><button onclick="buy('Удобрение',1600)">Купить · 800</button></div><div class="shop-item"><span class="pic">💦</span><b>Спринклер</b><button onclick="buy('Спринклер',7000)">Купить · 2600</button></div></div>`)}
+const pickaxeLevelRequirementsV1={'Бронзовая кирка':5,'Железная кирка':10,'Золотая кирка':15,'Стальная кирка':20,'Дамасская кирка':30};
+const upgradePickBeforeLevelV1=window.upgradePick;
+window.upgradePick=function(name,ingot,qty,boss){
+ const requiredLevel=pickaxeLevelRequirementsV1[name];
+ if(requiredLevel&&playerLevel<requiredLevel){say(name+' откроется на уровне '+requiredLevel+'.');return;}
+ return upgradePickBeforeLevelV1(name,ingot,qty,boss);
+};
+function shop(){modal('🛒 Магазин предметов',`<div class="shop-grid"><div class="shop-item"><span class="pic">⛏️</span><b>Каменная кирка</b><p>Стартовая кирка уже есть</p></div><div class="shop-item"><span class="pic">🍳</span><b>Кухня</b><button onclick="buy('Кухня',2400)">Купить · 2400</button></div><div class="shop-item"><span class="pic">🛏️</span><b>Лежанка питомца</b><button onclick="buy('Кровать',4200)">Купить · 1700</button></div><div class="shop-item"><span class="pic">🚿</span><b>Лейка</b><button onclick="buy('Лейка',1800)">Купить · 950</button></div><div class="shop-item"><span class="pic">🧪</span><b>Удобрение</b><button onclick="buy('Удобрение',1600)">Купить · 800</button></div><div class="shop-item"><span class="pic">💦</span><b>Спринклер</b><button onclick="buy('Спринклер',7000)">Купить · 2600</button></div></div>`)}
 window.buyPetPower=()=>{if(diamonds<3){say('Нужно 3 кристалла');return}diamonds-=3;petDamage=(petDamage||1)+1;updateUI();shop()};window.buy=(name,cost)=>{if(coins<cost){say('Не хватает монет');return}coins-=cost;inventory[name]=(inventory[name]||0)+1;if(name==='Кровать'){let f=farms.reduce((a,b)=>player.position.distanceTo(new THREE.Vector3(a.x,0,a.z))<player.position.distanceTo(new THREE.Vector3(b.x,0,b.z))?a:b,farms[0]);let bed=box(f.x,.35,f.z+f.d/2-1.6,1.8,.5,1.2,mat(0x9a6ac4));bed.userData.type='bed';petBeds.push(bed)}updateUI();say(name+' куплено!');};
 // Pet recovery is handled only by the explicit manual bed-rest state below.
 
-// Little island critters and breakable coin piles. The pet collects them automatically nearby.
+// Little island critters and rare, durable treasure chests.
 const islandMobs=[];for(let i=0;i<18;i++){let g=new THREE.Group(),m=new THREE.Mesh(new THREE.SphereGeometry(.42,12,10),mat([0xe5a34b,0x76b7d5,0xb47ac5,0x8ab45b][i%4]));m.scale.set(1.25,.75,1);g.add(m);g.position.set((Math.random()-.5)*300,0,(Math.random()-.5)*300);let mr=Math.hypot(g.position.x,g.position.z);if(mr>172){g.position.x*=172/mr;g.position.z*=172/mr}if(mr<65){g.position.x+=95}g.userData={type:'islandMob',hp:1};scene.add(g);islandMobs.push(g)}
-const coinPiles=[];for(let i=0;i<28;i++){let g=new THREE.Group();let body=new THREE.Mesh(new THREE.CylinderGeometry(.72,.72,.2,24),gold);body.rotation.x=Math.PI/2;body.position.y=1.05;g.add(body);let inner=new THREE.Mesh(new THREE.CylinderGeometry(.56,.56,.215,24),mat(0xffdc58));inner.rotation.x=Math.PI/2;inner.position.y=1.05;inner.position.z=.015;g.add(inner);for(const side of [-1,1]){let eye=new THREE.Mesh(new THREE.SphereGeometry(.07,10,8),mat(0x3a2810));eye.position.set(side*.2,1.2,.14);g.add(eye);let arm=new THREE.Mesh(new THREE.BoxGeometry(.16,.55,.16),gold);arm.position.set(side*.82,.9,0);arm.rotation.z=side*.18;g.add(arm);let foot=new THREE.Mesh(new THREE.BoxGeometry(.3,.2,.4),mat(0x80551d));foot.position.set(side*.25,.12,0);g.add(foot)}g.position.set((Math.random()-.5)*320,0,(Math.random()-.5)*320);let cr=Math.hypot(g.position.x,g.position.z);if(cr>172){g.position.x*=172/cr;g.position.z*=172/cr}if(cr<70)g.position.x+=100;g.userData={type:'coinPile',value:25,hp:3,hitCooldown:0};scene.add(g);coinPiles.push(g)}
-window.defeatedBosses=window.defeatedBosses||new Set();function bossUpdate(dt,now){for(const b of bosses){if(!b.parent)continue;let d=player.position.distanceTo(b.position);if((player.position.y<-3)!==!!b.userData.mineBoss)continue;if(d<24)window.activeBossName=b.userData.bossName;b.userData.attackCooldown=Math.max(0,(b.userData.attackCooldown||0)-dt);b.userData.strikeCooldown=Math.max(0,(b.userData.strikeCooldown||0)-dt);let power=window.getTeamPower?window.getTeamPower():petRoster.filter(p=>equippedPetIds?.has(p.uid)).reduce((sum,p)=>sum+(p.damage||1)*3.5+Math.sqrt(Math.max(1,p.hp||14))*2.5,0);let fighter=petRoster.find(p=>equippedPetIds?.has(p.uid));if(d<21&&fighter&&petEquipped&&!petCarried&&b.userData.attackCooldown<=0){let activeFighter=petRoster.find(p=>p.name===activePetName&&equippedPetIds?.has(p.uid))||fighter;let strengthRatio=Math.max(.2,Math.min(1,power/Math.max(1,b.userData.minPower||1)));let hit=(b.userData.mineBoss?2:1)*(activeFighter?.damage||petDamage)*strengthRatio*(activePetAbility.includes('+18%')?1.18:activePetAbility.includes('+22%')?1.22:activePetAbility.includes('+12%')?1.12:1);if(activePetAbility.includes('Крепкая шкура'))window.petBossDamageReduction=.15;else window.petBossDamageReduction=0;if(activePetAbility.includes('Второе дыхание'))petEnergy=Math.min(5,petEnergy+.006);b.userData.hp=Math.max(0,b.userData.hp-hit);if(b.userData.hpBar){let q=Math.max(0,b.userData.hp/b.userData.maxHp);b.userData.hpBar.userData.fill.scale.x=q;b.userData.hpBar.userData.fill.position.x=-(1-q)*b.userData.hpBar.userData.full/2;}b.userData.hitFlash=1;petEnergy=Math.max(0,petEnergy-.012);b.userData.attackCooldown=14;b.scale.multiplyScalar(1.035);setTimeout(()=>{if(b.parent)b.scale.setScalar(b.userData.mineBoss?1.75:bossTypes[Math.max(0,bosses.indexOf(b))]?.scale||1)},90);pet.rotation.y=Math.atan2(b.position.x-pet.position.x,b.position.z-pet.position.z);pet.userData.attackTimer=1.35;pet.userData.attackDirection=(Math.random()<.5?-1:1);pet.userData.attackLunge=1;pet.userData.attackImpact=1;if(typeof secondPetModel!=='undefined'&&secondPetModel.visible)secondPetModel.userData.attackTimer=1.35;if(b.userData.hp<=0){window.defeatedBosses.add(String(b.userData.bossName||'').toLowerCase());let reward=b.userData.reward||Math.max(160,Math.round(160+b.userData.maxHp*1.6));coins+=reward;inventory['Кристалл босса']=(inventory['Кристалл босса']||0)+1;inventory['Эссенция']=(inventory['Эссенция']||0)+2;scene.remove(b);updateUI();let respawn=()=>{setTimeout(()=>{if(Math.random()*100>(b.userData.spawnChance??100)){respawn();return}let a=Math.random()*Math.PI*2,r=b.userData.mineBoss?30+Math.random()*30:122+Math.random()*45;b.position.set(b.userData.homeX??Math.cos(a)*r,b.userData.baseY||0,b.userData.homeZ??Math.sin(a)*r);b.userData.hp=b.userData.maxHp;b.userData.strikeCooldown=0;scene.add(b)},b.userData.spawnDelay||45000)};respawn()}}
+const treasureChests=[],coinPilesV1=[];
+const coinPileGeometryV1=new THREE.CylinderGeometry(.42,.42,.12,16),coinPileMaterialV1=new THREE.MeshStandardMaterial({color:0xf4c548,metalness:.78,roughness:.27,emissive:0x5b3d08,emissiveIntensity:.18});
+function spawnCoinPileV1(world,x,z){
+ const group=new THREE.Group(),coinCount=3+(coinPilesV1.length%4);
+ for(let i=0;i<coinCount;i++){
+  const coin=new THREE.Mesh(coinPileGeometryV1,coinPileMaterialV1);
+  coin.position.set((i%3-1)*.34,.12+Math.floor(i/3)*.14,(Math.floor(i/3)%2)*.24-.12);
+  coin.rotation.z=(i%2)*.24;coin.castShadow=true;group.add(coin);
+ }
+ group.position.set(x,world==='mine'?-7.7:0,z);group.visible=currentWorld===world;
+ group.userData={type:'coinPile',world:world,hp:3,maxHp:3,coins:12+Math.floor(Math.random()*29),xp:5,hitCooldown:0,phase:Math.random()*6.28};
+ scene.add(group);coinPilesV1.push(group);return group;
+}
+const surfaceCoinPilePointsV1=[[-136,-24],[-118,55],[-95,-121],[-72,126],[-38,-154],[12,-140],[46,151],[83,125],[112,61],[142,12],[128,-81],[71,-54],[38,27],[-20,112],[-53,61],[-104,-48],[7,84],[100,-128]];
+for(const point of surfaceCoinPilePointsV1)spawnCoinPileV1('surface',point[0],point[1]);
+for(const point of [[-18,62],[12,76],[45,58],[71,82],[89,125],[18,148],[53,143],[-8,122]])spawnCoinPileV1('mine',point[0],point[1]);
+const treasureChestTiers=[
+ {name:'Редкий сундук',rarity:'Редкий',coins:50,xp:45,hp:42,wood:0x7b4a2d,metal:0x8da7b7,weight:.62},
+ {name:'Эпический сундук',rarity:'Эпический',coins:100,xp:90,hp:75,wood:0x593d83,metal:0xc39dff,weight:.30},
+ {name:'Мифический сундук',rarity:'Мифический',coins:200,xp:180,hp:120,wood:0x6a2d53,metal:0xffcf61,weight:.08}
+];
+function spawnTreasureChestV1(){
+ const roll=Math.random();
+ const tier=treasureChestTiers.find(function (entry,index) {
+  const previous=treasureChestTiers.slice(0,index).reduce(function (sum,item) { return sum+item.weight; },0);
+  return roll>=previous&&roll<previous+entry.weight;
+ })||treasureChestTiers[treasureChestTiers.length-1];
+ const chest=new THREE.Group();
+ const woodMaterial=mat(tier.wood),metalMaterial=mat(tier.metal),darkMaterial=mat(0x38251c);
+ const body=new THREE.Mesh(new THREE.BoxGeometry(1.35,.72,1.02),woodMaterial);
+ body.position.y=.48;body.castShadow=true;body.receiveShadow=true;chest.add(body);
+ const lidPivot=new THREE.Group();lidPivot.position.set(0,.82,-.46);
+ const lid=new THREE.Mesh(new THREE.BoxGeometry(1.4,.28,.96),woodMaterial);
+ lid.position.set(0,.05,.46);lid.castShadow=true;lidPivot.add(lid);chest.add(lidPivot);
+ for(const x of [-.42,0,.42]){
+  const band=new THREE.Mesh(new THREE.BoxGeometry(.11,.76,1.06),metalMaterial);
+  band.position.set(x,.49,0);band.castShadow=true;chest.add(band);
+ }
+ const lock=new THREE.Mesh(new THREE.SphereGeometry(.13,12,10),metalMaterial);
+ lock.position.set(0,.68,.54);lock.castShadow=true;chest.add(lock);
+ const keyhole=new THREE.Mesh(new THREE.BoxGeometry(.045,.1,.02),darkMaterial);
+ keyhole.position.set(0,.67,.66);chest.add(keyhole);
+ const glow=new THREE.Mesh(new THREE.TorusGeometry(.24,.035,8,18),new THREE.MeshBasicMaterial({color:tier.metal,transparent:true,opacity:.72}));
+ glow.position.set(0,1.19,0);glow.rotation.x=Math.PI/2;chest.add(glow);
+ let x=(Math.random()-.5)*320,z=(Math.random()-.5)*320;
+ const radius=Math.hypot(x,z);
+ if(radius>172){x*=172/radius;z*=172/radius;}
+ if(radius<70)x+=100;
+ chest.position.set(x,0,z);
+ chest.userData={type:'treasureChest',tier:tier,coins:tier.coins,xp:tier.xp,hp:tier.hp,maxHp:tier.hp,hitCooldown:0,lid:lidPivot,glow:glow,phase:Math.random()*6.28};
+ scene.add(chest);
+ const tag=label(tier.rarity+' сундук · '+tier.coins+' монет',x,z);
+ tag.position.y=2.9;
+ tag.userData.setText(tier.rarity+' сундук · '+tier.coins+' монет\nHP '+tier.hp+'/'+tier.hp);
+ chest.userData.tag=tag;
+ treasureChests.push(chest);
+ return chest;
+}
+for(let i=0;i<10;i++)spawnTreasureChestV1();
+const secondWorldGroup=new THREE.Group();secondWorldGroup.visible=false;scene.add(secondWorldGroup);
+const starFloor=new THREE.Mesh(new THREE.CylinderGeometry(67,72,2.4,64),new THREE.MeshStandardMaterial({color:0x2c8a83,roughness:.88}));starFloor.position.set(480,-1.2,480);starFloor.receiveShadow=true;starFloor.castShadow=false;secondWorldGroup.add(starFloor);
+for(const point of [[450,452],[514,445],[535,475],[517,519],[478,536],[440,502],[458,480],[500,490]])spawnCoinPileV1('star',point[0],point[1]);
+const starRockMaterial=new THREE.MeshStandardMaterial({color:0x344c64,roughness:.92}),starCrystalMaterials=[0x5cf2ff,0xa27bff,0x82ffca].map(color=>new THREE.MeshStandardMaterial({color,emissive:color,emissiveIntensity:.42,roughness:.28,metalness:.2}));
+for(let i=0;i<12;i++){
+ const angle=i*Math.PI/6,r=38+(i%3)*4,x=480+Math.cos(angle)*r,z=480+Math.sin(angle)*r;
+ const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.28,.48,3.8,8),starRockMaterial);trunk.position.set(x,1.8,z);secondWorldGroup.add(trunk);
+ for(let branch=0;branch<3;branch++){const crystal=new THREE.Mesh(new THREE.OctahedronGeometry(.9+((i+branch)%2)*.35),starCrystalMaterials[(i+branch)%starCrystalMaterials.length]);crystal.position.set(x+Math.cos(angle+branch*2.1)*.8,3.9+branch*.45,z+Math.sin(angle+branch*2.1)*.8);crystal.rotation.set(.3*branch,angle+branch,.2);crystal.castShadow=false;secondWorldGroup.add(crystal);}
+}
+for(let i=0;i<14;i++){
+ const angle=i*Math.PI*2/14,r=12+(i%4)*10,x=480+Math.cos(angle)*r,z=480+Math.sin(angle)*r;
+ const node=new THREE.Mesh(new THREE.OctahedronGeometry(.52+(i%3)*.1),starCrystalMaterials[i%starCrystalMaterials.length]);node.position.set(x,.8,z);node.rotation.set(.2,i,.1);node.userData={type:'ore',kind:'Кристалл'};secondWorldGroup.add(node);
+}
+for(let i=0;i<8;i++){
+ const angle=i*Math.PI/4,r=22+(i%2)*8,g=new THREE.Group();
+ const body=new THREE.Mesh(new THREE.SphereGeometry(.48,14,10),starCrystalMaterials[i%starCrystalMaterials.length]);body.scale.set(1.2,.72,1);body.position.y=.48;g.add(body);
+ const head=new THREE.Mesh(new THREE.SphereGeometry(.28,12,10),starRockMaterial);head.position.set(0,.82,.35);g.add(head);
+ for(const side of [-1,1]){const eye=new THREE.Mesh(new THREE.SphereGeometry(.05,8,6),new THREE.MeshBasicMaterial({color:0xffffff}));eye.position.set(side*.12,.88,.59);g.add(eye);}
+ g.position.set(480+Math.cos(angle)*r,0,480+Math.sin(angle)*r);g.userData={type:'islandMob',hp:5,combatCooldown:0,starCreature:true};secondWorldGroup.add(g);islandMobs.push(g);
+}
+const starExitPortal=new THREE.Mesh(new THREE.TorusGeometry(2.1,.28,12,32),new THREE.MeshStandardMaterial({color:0x8cfff3,emissive:0x278f9b,emissiveIntensity:1.1}));starExitPortal.position.set(480,2.1,430);starExitPortal.userData={type:'portal',to:'surface'};secondWorldGroup.add(starExitPortal);const starExitLabel=label('ПОРТАЛ НА ГЛАВНЫЙ ОСТРОВ',480,426);starExitLabel.position.y=5.1;secondWorldGroup.add(starExitLabel);
+const starExitLabel=label('ПОРТАЛ НА ОСТРОВ',480,430);starExitLabel.position.y=4.2;secondWorldGroup.add(starExitLabel);
+const starEntrancePortal=new THREE.Mesh(new THREE.TorusGeometry(2.1,.28,12,32),new THREE.MeshStandardMaterial({color:0x75fff1,emissive:0x208b88,emissiveIntensity:1.1}));starEntrancePortal.position.set(82,2.1,87);starEntrancePortal.userData={type:'portal',to:'star'};scene.add(starEntrancePortal);for(const side of [-1,1]){const pillar=box(82+side*2.35,1.65,87,.36,3.3,.42,mat(0x426c78));const rune=sphere(82+side*2.35,3.55,87,.28,mat(0x8dfff0));pillar.userData.type='portalDecor';rune.userData.type='portalDecor';}const starGateLabel=label('ПОРТАЛ ВО 2-Й МИР · 1 КРИСТАЛЛ БОССА + 5 КРИСТАЛЛОВ',82,82);starGateLabel.position.y=5.2;if(starWorldUnlocked)starGateLabel.userData.setText('ПОРТАЛ ОТКРЫТ\nВХОД БЕСПЛАТНЫЙ');
+let gardenWorldUnlocked=false,gardenWelcomeGiftGiven=false;
+try{gardenWorldUnlocked=localStorage.getItem('petWorldCloudGardenV1')==='true'}catch(e){console.warn('Cloud garden progress could not be loaded.',e)}
+const gardenWorldGroup=new THREE.Group();gardenWorldGroup.visible=false;scene.add(gardenWorldGroup);
+const gardenCenter={x:-500,z:-500};
+for(const point of [[-538,-515],[-520,-538],[-490,-536],[-462,-516],[-459,-484],[-481,-462],[-514,-464],[-540,-482]])spawnCoinPileV1('garden',point[0],point[1]);
+const gardenIsland=new THREE.Mesh(new THREE.CylinderGeometry(72,79,4.2,48),new THREE.MeshStandardMaterial({color:0x79c967,roughness:.9}));gardenIsland.position.set(gardenCenter.x,-2.1,gardenCenter.z);gardenIsland.receiveShadow=false;gardenIsland.castShadow=false;gardenWorldGroup.add(gardenIsland);
+const gardenCloudMaterial=new THREE.MeshStandardMaterial({color:0xf4fbff,roughness:1});
+for(const [x,z,s] of [[-65,-34,1],[-28,-68,.8],[29,-68,.9],[66,-28,1],[-65,32,.8],[58,45,.85]]){
+ const cloud=new THREE.Group();
+ for(let i=0;i<3;i++){const puff=new THREE.Mesh(new THREE.SphereGeometry(3.2,8,6),gardenCloudMaterial);puff.position.set((i-1)*2.8,Math.sin(i)*.45,(i%2)*1.5);puff.scale.set(1.25,.62,.8);cloud.add(puff);}
+ cloud.position.set(gardenCenter.x+x,7,gardenCenter.z+z);cloud.scale.setScalar(s);gardenWorldGroup.add(cloud);
+}
+for(const [color,radius] of [[0xff8a91,6],[0xffd76b,5.25],[0x8be4ff,4.5],[0xb99cff,3.75]]){
+ const arch=new THREE.Mesh(new THREE.TorusGeometry(radius,.2,8,32,Math.PI),new THREE.MeshStandardMaterial({color,roughness:.55}));
+ arch.position.set(gardenCenter.x,3.1,gardenCenter.z+54);gardenWorldGroup.add(arch);
+}
+const gardenPathMaterial=new THREE.MeshStandardMaterial({color:0xf2dda0,roughness:.95});
+for(const side of [-1,1]){const path=new THREE.Mesh(new THREE.BoxGeometry(2.4,.08,34),gardenPathMaterial);path.position.set(gardenCenter.x+side*16,.06,gardenCenter.z);gardenWorldGroup.add(path);}
+const gardenFlowers=[0xff8fc8,0xffd76b,0x9be8ff].map(color=>new THREE.MeshStandardMaterial({color,emissive:color,emissiveIntensity:.13,roughness:.58}));
+const gardenFlowerGeometry=new THREE.SphereGeometry(.2,8,6),gardenFlowerDummy=new THREE.Object3D();
+for(let kind=0;kind<gardenFlowers.length;kind++){
+ const flowers=new THREE.InstancedMesh(gardenFlowerGeometry,gardenFlowers[kind],18);flowers.castShadow=false;flowers.receiveShadow=false;
+ for(let i=0;i<18;i++){const angle=(i*17+kind*11)*Math.PI/180,r=27+(i%5)*7;gardenFlowerDummy.position.set(gardenCenter.x+Math.cos(angle)*r,.28,gardenCenter.z+Math.sin(angle)*r);gardenFlowerDummy.scale.set(.75+(i%3)*.2,1,.75+(i%3)*.2);gardenFlowerDummy.updateMatrix();flowers.setMatrixAt(i,gardenFlowerDummy.matrix);}
+ flowers.instanceMatrix.needsUpdate=true;gardenWorldGroup.add(flowers);
+}
+const gardenTreeMaterials=[0x72c95b,0x9bdb69,0x6abf7b].map(color=>new THREE.MeshStandardMaterial({color,roughness:.9}));
+const gardenFruitMaterial=new THREE.MeshStandardMaterial({color:0xff9ec5,emissive:0x9c3764,emissiveIntensity:.14,roughness:.45});
+for(let i=0;i<9;i++){
+ const angle=i*Math.PI*2/9,r=51,x=gardenCenter.x+Math.cos(angle)*r,z=gardenCenter.z+Math.sin(angle)*r;
+ const tree=new THREE.Group(),trunk=new THREE.Mesh(new THREE.CylinderGeometry(.28,.4,3.2,7),wood),crown=new THREE.Mesh(new THREE.SphereGeometry(2.2,10,8),gardenTreeMaterials[i%gardenTreeMaterials.length]);
+ trunk.position.y=1.6;crown.position.y=3.65;crown.scale.set(1.25,1.05,1.15);tree.add(trunk,crown);
+ for(let fruit=0;fruit<3;fruit++){const berry=new THREE.Mesh(new THREE.SphereGeometry(.2,8,6),gardenFruitMaterial),a=fruit*2.1;berry.position.set(Math.cos(a)*1.6,3.2+(fruit%2)*.55,Math.sin(a)*1.5);tree.add(berry);}
+ tree.position.set(x,0,z);tree.traverse(o=>{if(o.isMesh){o.castShadow=false;o.receiveShadow=false}});gardenWorldGroup.add(tree);
+}
+const gardenPetalMaterials=[0xff83c8,0xffdb68,0x8be4ff,0xa6f178].map(color=>new THREE.MeshStandardMaterial({color,emissive:color,emissiveIntensity:.35,roughness:.32}));
+function spawnGardenPetal(slot){
+ const angle=(slot/8)*Math.PI*2,r=35+(slot%3)*7;
+ const petal=new THREE.Mesh(new THREE.OctahedronGeometry(.43,0),gardenPetalMaterials[slot%gardenPetalMaterials.length]);
+ petal.position.set(gardenCenter.x+Math.cos(angle)*r,.85,gardenCenter.z+Math.sin(angle)*r);
+ petal.rotation.set(.2,angle,.1);petal.userData={type:'ore',kind:'Радужный лепесток',gardenPetalSlot:slot};
+ gardenWorldGroup.add(petal);
+}
+for(let i=0;i<8;i++)spawnGardenPetal(i);
+const gardenGuide=new THREE.Group(),guideBody=new THREE.Mesh(new THREE.SphereGeometry(.48,12,10),new THREE.MeshStandardMaterial({color:0x9bdc7a,roughness:.8})),guideHat=new THREE.Mesh(new THREE.ConeGeometry(.48,.8,8),new THREE.MeshStandardMaterial({color:0xffd76b,roughness:.85}));
+guideBody.position.y=.6;guideBody.scale.set(1,.9,.8);guideHat.position.y=1.35;gardenGuide.add(guideBody,guideHat);gardenGuide.position.set(gardenCenter.x,0,gardenCenter.z-10);gardenGuide.userData={type:'npc',service:'garden'};gardenWorldGroup.add(gardenGuide);
+const gardenGuideLabel=label('САДОВЫЙ ДУХ',gardenCenter.x,gardenCenter.z-10);gardenGuideLabel.position.y=3.2;gardenWorldGroup.add(gardenGuideLabel);
+const gardenFarms=[
+ {x:gardenCenter.x-26,z:gardenCenter.z+4,unlocked:true,expanded:false,expansionLevel:0,parts:[],world:'garden'},
+ {x:gardenCenter.x+26,z:gardenCenter.z+4,unlocked:true,expanded:false,expansionLevel:0,parts:[],world:'garden'}
+];
+for(const farm of gardenFarms){farms.push(farm);buildFarmPlot(farm);for(const part of farm.parts)part.visible=false;}
+const gardenGatePortal=new THREE.Mesh(new THREE.TorusGeometry(1.5,.22,10,24),new THREE.MeshStandardMaterial({color:0xff9fd2,emissive:0x923a69,emissiveIntensity:.55}));
+gardenGatePortal.position.set(480,1.6,530);gardenGatePortal.userData={type:'portal',to:'garden',gate:'garden'};secondWorldGroup.add(gardenGatePortal);
+const gardenGateLabel=label(gardenWorldUnlocked?'САД ОТКРЫТ · ВХОД БЕСПЛАТНЫЙ':'6 КРИСТАЛЛОВ → ОБЛАЧНЫЙ САД',480,535);gardenGateLabel.position.y=4.2;secondWorldGroup.add(gardenGateLabel);
+const gardenReturnPortal=new THREE.Mesh(new THREE.TorusGeometry(1.5,.22,10,24),new THREE.MeshStandardMaterial({color:0x8be4ff,emissive:0x326e9b,emissiveIntensity:.5}));
+gardenReturnPortal.position.set(gardenCenter.x,1.6,gardenCenter.z+61);gardenReturnPortal.userData={type:'portal',to:'star',returnGarden:true};gardenWorldGroup.add(gardenReturnPortal);
+const gardenReturnLabel=label('НАЗАД НА ЗВЁЗДНЫЕ ОСТРОВА',gardenCenter.x,gardenCenter.z+61);gardenReturnLabel.position.y=4.2;gardenWorldGroup.add(gardenReturnLabel);
+if(gardenWorldUnlocked)gardenGateLabel.userData.setText('САД ОТКРЫТ\nВХОД БЕСПЛАТНЫЙ');
+const starBossInfo={name:'ЗВЁЗДНЫЙ ХРАНИТЕЛЬ',color:0x58c9db,scale:1.55,kind:3,hp:2600},starBoss=makeBossModel(starBossInfo,480,480);starBoss.userData={type:'boss',hp:starBossInfo.hp,maxHp:starBossInfo.hp,bossName:starBossInfo.name,ability:3,attackCooldown:0,strikeCooldown:0,baseY:0,homeX:480,homeZ:480,world:'star'};bosses.push(starBoss);const starBossTag=label(starBossInfo.name,480,477);starBossTag.position.y=5;starBoss.userData.nameTag=starBossTag;
+window.defeatedBosses=window.defeatedBosses||new Set();function bossUpdate(dt,now){for(const b of bosses){if(!b.parent)continue;let d=player.position.distanceTo(b.position);if(!bossWorldMatches(b))continue;if(d<24)window.activeBossName=b.userData.bossName;b.userData.attackCooldown=Math.max(0,(b.userData.attackCooldown||0)-dt);b.userData.strikeCooldown=Math.max(0,(b.userData.strikeCooldown||0)-dt);let power=window.getTeamPower?window.getTeamPower():petRoster.filter(p=>equippedPetIds?.has(p.uid)).reduce((sum,p)=>sum+(p.damage||1)*3.5+Math.sqrt(Math.max(1,p.hp||14))*2.5,0);let fighter=petRoster.find(p=>equippedPetIds?.has(p.uid));if(d<21&&fighter&&petEquipped&&!petCarried&&petEnergy>0&&pet.visible&&!petResting&&b.userData.attackCooldown<=0){let activeFighter=petRoster.find(p=>p.name===activePetName&&equippedPetIds?.has(p.uid))||fighter;let strengthRatio=Math.max(.2,Math.min(1,power/Math.max(1,b.userData.minPower||1)));let hit=(b.userData.mineBoss?2:1)*(activeFighter?.damage||petDamage)*strengthRatio*(1+Math.min(.5,(playerLevel-1)*.025))*(activePetAbility.includes('+18%')?1.18:activePetAbility.includes('+22%')?1.22:activePetAbility.includes('+12%')?1.12:1);if(activePetAbility.includes('Крепкая шкура'))window.petBossDamageReduction=.15;else window.petBossDamageReduction=0;if(activePetAbility.includes('Второе дыхание'))petEnergy=Math.min(5,petEnergy+.006);b.userData.hp=Math.max(0,b.userData.hp-hit);if(b.userData.hpBar){let q=Math.max(0,b.userData.hp/b.userData.maxHp);b.userData.hpBar.userData.fill.scale.x=q;b.userData.hpBar.userData.fill.position.x=-(1-q)*b.userData.hpBar.userData.full/2;}b.userData.hitFlash=1;petEnergy=Math.max(0,petEnergy-.045);activeFighter.energy=petEnergy;b.userData.attackCooldown=14;b.scale.multiplyScalar(1.035);setTimeout(()=>{if(b.parent)b.scale.setScalar(b.userData.baseScale||1)},90);pet.rotation.y=Math.atan2(b.position.x-pet.position.x,b.position.z-pet.position.z);pet.userData.attackTimer=1.35;pet.userData.attackDirection=(Math.random()<.5?-1:1);pet.userData.attackLunge=1;pet.userData.attackImpact=1;if(typeof secondPetModel!=='undefined'&&secondPetModel.visible)secondPetModel.userData.attackTimer=1.35;if(b.userData.hp<=0){window.defeatedBosses.add(String(b.userData.bossName||'').toLowerCase());let reward=b.userData.reward||Math.max(160,Math.round(160+b.userData.maxHp*1.6));coins+=reward;inventory['Кристалл босса']=(inventory['Кристалл босса']||0)+1;inventory['Эссенция']=(inventory['Эссенция']||0)+2;scene.remove(b);if(b.userData.nameTag&&b.userData.nameTag.parent)b.userData.nameTag.parent.remove(b.userData.nameTag);if(b.userData.arena&&b.userData.arena.parent)b.userData.arena.parent.remove(b.userData.arena);b.visible=false;updateUI();scheduleBossSpawn(b);}}
  if(d<22&&b.userData.strikeCooldown<=0){let style=b.userData.attackStyle||1;b.userData.strikeCooldown=(b.userData.mineBoss?92:125)+Math.random()*55;let palette={1:0xffbd36,2:0xff542b,3:0x72eaff,4:0x9d72ff,5:0x7be34a,6:0x30264f,7:0xff6a24,8:0xd9b36b};let color=palette[style]||0xff6633;let targetPet=false;let target=player.position.clone().add(new THREE.Vector3(0,1,0));let dmg=(b.userData.damagePerSecond||5)*(1-(window.petBossDamageReduction||0));
  if(style===1){let ring=sphere(b.position.x,.22,b.position.z,1.2,mat(color));ring.visible=false;ring.userData={target,damage:dmg*2.2,speed:.34,shockwave:true,expand:true,targetPet};bossProjectiles.push(ring);b.position.y=(b.userData.baseY||0)+.7;}
  else if(style===2||style===7){for(let n=0;n<(style===2?3:1);n++){let aim=target.clone();if(style===2){aim.x+=(n-1)*2.1;}let orb=sphere(b.position.x,style===7?8:2.1,b.position.z,style===7?1.15:.62,mat(color));orb.userData={target:aim,damage:dmg*(style===7?3:1.5),speed:style===7?.42:.28,meteor:style===7,fall:style===7,targetPet};bossProjectiles.push(orb)}}
@@ -390,10 +701,90 @@ window.defeatedBosses=window.defeatedBosses||new Set();function bossUpdate(dt,no
  if(petEquipped&&!petCarried&&pet.visible){const petAim=pet.position.clone().add(new THREE.Vector3(0,1,0));const companionBolt=sphere(b.position.x,2.1,b.position.z,style===7?.72:.42,mat(color));companionBolt.userData={target:petAim,damage:dmg*(style===7?1.8:1.0),speed:style===7?.38:.34,targetPet:true,companionStrike:true};bossProjectiles.push(companionBolt)}
  if(b.userData.limbs?.length){let limb=b.userData.limbs[(style-1)%b.userData.limbs.length];limb.rotation.x=-1.05;setTimeout(()=>{if(limb)limb.rotation.x=0},520)}b.rotation.z=style%2?.2:-.2;setTimeout(()=>{if(b.parent)b.rotation.z=0},360)}if(d<18&&b.userData.attackCooldown<=0){b.position.y=(b.userData.baseY||0)+.16}}}
 
-function petCollect(dt){for(const c of [...coinPiles])if(petEquipped&&!petCarried&&pet.position.distanceTo(c.position)<5){c.userData.hitCooldown=(c.userData.hitCooldown||0)-dt;if(c.userData.hitCooldown<=0){c.userData.hp--;c.userData.hitCooldown=18;c.scale.multiplyScalar(.94);if(c.userData.hp<=0){coins+=25;scene.remove(c);coinPiles.splice(coinPiles.indexOf(c),1);updateUI()}}}for(const m of [...islandMobs]){m.userData.combatCooldown=Math.max(0,(m.userData.combatCooldown||0)-dt);if(petEquipped&&!petCarried&&pet.position.distanceTo(m.position)<4.5&&m.userData.combatCooldown<=0){m.userData.hp--;m.userData.combatCooldown=24;if(m.userData.hp<=0){scene.remove(m);islandMobs.splice(islandMobs.indexOf(m),1);let drop=Math.random();if(drop<.45)inventory['Яблоко']=(inventory['Яблоко']||0)+1;else inventory['Эссенция']=(inventory['Эссенция']||0)+1;updateUI()}}}for(const m of [...mineMobs]){m.userData.combatCooldown=Math.max(0,(m.userData.combatCooldown||0)-dt);if(petEquipped&&!petCarried&&pet.position.distanceTo(m.position)<5&&m.userData.combatCooldown<=0){m.userData.hp--;m.userData.combatCooldown=24;if(m.userData.hp<=0){scene.remove(m);mineMobs.splice(mineMobs.indexOf(m),1);inventory['Камень']=(inventory['Камень']||0)+2;inventory['Кристалл']=(inventory['Кристалл']||0)+1;updateUI()}}}}
+function applyTreasureChestHitV1(chest){
+ if(!chest||!chest.parent||!treasureChests.includes(chest))return;
+ chest.userData.hp--;
+ chest.rotation.z=(Math.random()<.5?-1:1)*.12;
+ chest.userData.lid.rotation.x=-.42;
+ if(chest.userData.tag&&chest.userData.tag.userData.setText)chest.userData.tag.userData.setText(chest.userData.tier.rarity+' сундук · '+chest.userData.coins+' монет\nHP '+chest.userData.hp+'/'+chest.userData.maxHp);
+ if(chest.userData.hp>0)return;
+ coins+=chest.userData.coins;
+ grantSwordXpV1(chest.userData.xp);
+ if(chest.userData.tag&&chest.userData.tag.parent)chest.userData.tag.parent.remove(chest.userData.tag);
+ scene.remove(chest);
+ treasureChests.splice(treasureChests.indexOf(chest),1);
+ say('Сундук открыт: +'+chest.userData.coins+' монет и +'+chest.userData.xp+' XP!');
+ updateUI();
+ setTimeout(function(){spawnTreasureChestV1();updateGardenVisibilityV1();},180000+Math.random()*180000);
+}
+function applyCoinPileHitV1(pile){
+ if(!pile||!pile.parent||!coinPilesV1.includes(pile))return;
+ pile.userData.hp--;
+ pile.rotation.z=(Math.random()<.5?-1:1)*.12;
+ if(pile.userData.hp>0)return;
+ const world=pile.userData.world,x=pile.position.x,z=pile.position.z,amount=pile.userData.coins;
+ coins+=amount;grantSwordXpV1(pile.userData.xp);
+ scene.remove(pile);coinPilesV1.splice(coinPilesV1.indexOf(pile),1);
+ say('Кучка монет разбита питомцем: +'+amount+' монет!');updateUI();
+ setTimeout(function(){spawnCoinPileV1(world,x,z);},120000+Math.random()*60000);
+}
+function petCollect(dt){
+ const mayAttack=petEquipped&&!petCarried&&pet.visible&&!petResting;
+ for(const chest of [...treasureChests]){
+  chest.userData.hitCooldown=Math.max(0,chest.userData.hitCooldown-dt);
+  chest.rotation.z*=Math.pow(.72,dt);
+  chest.userData.lid.rotation.x+=(0-chest.userData.lid.rotation.x)*Math.min(1,.18*dt);
+  chest.userData.glow.material.opacity=.58+Math.sin(performance.now()*.003+chest.userData.phase)*.18;
+  if(currentWorld!=='surface'||!mayAttack||pet.position.distanceTo(chest.position)>5||chest.userData.hitCooldown>0)continue;
+  chest.userData.hitCooldown=18;
+  pet.rotation.y=Math.atan2(chest.position.x-pet.position.x,chest.position.z-pet.position.z);
+  pet.userData.attackTimer=.66;
+  pet.userData.attackDuration=.66;
+  pet.userData.attackDirection=Math.random()<.5?-1:1;
+  pet.userData.attackLunge=1;
+  pet.userData.attackImpact=1;
+  pet.userData.attackChest=chest;
+  pet.userData.attackChestHit=false;
+  if(typeof secondPetModel!=='undefined'&&secondPetModel.visible)secondPetModel.userData.attackTimer=.66;
+ }
+ for(const pile of [...coinPilesV1]){
+  pile.visible=pile.userData.world===currentWorld;
+  pile.userData.hitCooldown=Math.max(0,(pile.userData.hitCooldown||0)-dt);
+  if(!pile.visible||!mayAttack||pet.userData.attackTimer>0||pet.position.distanceTo(pile.position)>5||pile.userData.hitCooldown>0)continue;
+  pile.userData.hitCooldown=20;
+  pet.rotation.y=Math.atan2(pile.position.x-pet.position.x,pile.position.z-pet.position.z);
+  pet.userData.attackTimer=.66;pet.userData.attackDuration=.66;pet.userData.attackDirection=Math.random()<.5?-1:1;
+  pet.userData.attackLunge=1;pet.userData.attackImpact=1;pet.userData.attackCoinPile=pile;pet.userData.attackCoinPileHit=false;
+  if(typeof secondPetModel!=='undefined'&&secondPetModel.visible)secondPetModel.userData.attackTimer=.66;
+ }
+ for(const m of [...islandMobs]){
+  m.userData.combatCooldown=Math.max(0,(m.userData.combatCooldown||0)-dt);
+  if(mayAttack&&pet.position.distanceTo(m.position)<4.5&&m.userData.combatCooldown<=0){
+   m.userData.hp--;m.userData.combatCooldown=24;
+   if(m.userData.hp<=0){if(m.parent)m.parent.remove(m);islandMobs.splice(islandMobs.indexOf(m),1);let drop=Math.random();if(drop<.45)inventory['Яблоко']=(inventory['Яблоко']||0)+1;else inventory['Эссенция']=(inventory['Эссенция']||0)+1;updateUI();}
+  }
+ }
+ for(const m of [...mineMobs]){
+  m.userData.playerAttackCooldown=Math.max(0,(m.userData.playerAttackCooldown||0)-dt);
+  m.userData.attackAnimation=Math.max(0,(m.userData.attackAnimation||0)-.12*dt);
+  m.rotation.x=-Math.sin(m.userData.attackAnimation*Math.PI)*.2;
+  if(currentWorld==='mine'&&player.position.distanceTo(m.position)<3.4&&m.userData.playerAttackCooldown<=0){
+   playerHP=Math.max(0,playerHP-2);
+   m.userData.playerAttackCooldown=165;
+   m.userData.attackAnimation=1;
+   updateUI();
+   if(playerHP===0){playerHP=100;teleportMine('surface');updateUI();say('Пещерные зверьки прогнали тебя домой!');}
+  }
+  m.userData.combatCooldown=Math.max(0,(m.userData.combatCooldown||0)-dt);
+  if(mayAttack&&pet.position.distanceTo(m.position)<5&&m.userData.combatCooldown<=0){
+   m.userData.hp--;m.userData.combatCooldown=24;
+   if(m.userData.hp<=0){scene.remove(m);mineMobs.splice(mineMobs.indexOf(m),1);inventory['Камень']=(inventory['Камень']||0)+2;inventory['Кристалл']=(inventory['Кристалл']||0)+1;updateUI();}
+  }
+ }
+}
 
 
-const keys={};onkeydown=e=>{keys[e.key.toLowerCase()]=true;if(e.key.toLowerCase()==='e'&&currentTarget)currentTarget.act();if(e.key.toLowerCase()==='b')shop()};onkeyup=e=>keys[e.key.toLowerCase()]=false;
+const keys={};onkeydown=e=>{keys[e.key.toLowerCase()]=true;if(e.code==='Space'){e.preventDefault();if(!e.repeat&&onGround){verticalVelocity=.255;onGround=false}}if((e.key.toLowerCase()==='e'||e.key.toLowerCase()==='f')&&!e.repeat)window.doCurrentInteraction();if(e.key.toLowerCase()==='b')shop()};onkeyup=e=>keys[e.key.toLowerCase()]=false;
 let joy={x:0,y:0,active:false};const stick=document.getElementById('stick'),nub=document.getElementById('nub');function joyMove(e){let r=stick.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2,dx=e.clientX-cx,dy=e.clientY-cy,len=Math.hypot(dx,dy),max=38;if(len>max){dx*=max/len;dy*=max/len}joy.x=dx/max;joy.y=dy/max;nub.style.transform=`translate(${dx}px,${dy}px)`}stick.addEventListener('pointerdown',e=>{joy.active=true;stick.setPointerCapture(e.pointerId);joyMove(e)});stick.addEventListener('pointermove',e=>{if(joy.active)joyMove(e)});function endJoy(){joy.active=false;joy.x=joy.y=0;nub.style.transform=''}stick.addEventListener('pointerup',endJoy);stick.addEventListener('pointercancel',endJoy);
 let yaw=0,cameraPitch=0.28,verticalVelocity=0,onGround=true,dragging=false,cameraPointerId=null,lastX=0,lastY=0,tapX=0,tapY=0,tapMoved=false;
 let mineHold=null,mineHoldStart=0,mineHoldDone=false;function stopMineHold(){mineHold=null;mineHoldDone=false;}
@@ -401,26 +792,114 @@ let mineHold=null,mineHoldStart=0,mineHoldDone=false;function stopMineHold(){min
 // second-finger events must never rotate or release the camera drag.
 renderer.domElement.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'&&e.button!==0)return;if(cameraPointerId!==null)return;cameraPointerId=e.pointerId;dragging=true;tapMoved=false;tapX=lastX=e.clientX;tapY=lastY=e.clientY;try{renderer.domElement.setPointerCapture(e.pointerId)}catch(_){};window.findTarget();if(currentTarget&&currentTarget.o&&currentTarget.o.userData.type==='mineRock'&&player.position.y< -3){if(['Каменная кирка','Бронзовая кирка','Железная кирка','Золотая кирка','Стальная кирка','Дамасская кирка'].some(k=>(inventory[k]||0)>0)){mineHold=currentTarget.o;mineHoldStart=Date.now();mineHoldDone=false;}else{say('Сначала купи кирку в магазине предметов');}}});
 window.addEventListener('pointermove',e=>{if(!dragging||e.pointerId!==cameraPointerId)return;const mx=e.clientX-lastX,my=e.clientY-lastY;if(Math.hypot(e.clientX-tapX,e.clientY-tapY)>9)tapMoved=true;lastX=e.clientX;lastY=e.clientY;yaw-=mx*.009;cameraPitch=Math.max(-.08,Math.min(.68,cameraPitch+my*.006));});
-window.addEventListener('pointerdown',()=>{if(musicOn)ensureAudio()},{once:true});window.addEventListener('pointerup',e=>{if(e.pointerId!==cameraPointerId)return;const moved=Math.hypot(e.clientX-tapX,e.clientY-tapY);if(dragging&&moved<9)window.findTarget();if(dragging&&moved<9&&!tapMoved&&document.getElementById('modal').style.display!=='block'&&!document.getElementById('hatchOverlay').classList.contains('show')){if(selected&&selected.endsWith(' семена')){if(!plantOnFarm(e.clientX,e.clientY)&&currentTarget&&!(currentTarget.o&&currentTarget.o.userData.type==='crop'))currentTarget.act()}else if(currentTarget&&!(currentTarget.o&&currentTarget.o.userData.type==='crop'))currentTarget.act();else if(!currentTarget)plantOnFarm(e.clientX,e.clientY)}dragging=false;cameraPointerId=null;stopMineHold()});window.addEventListener('pointercancel',e=>{if(e.pointerId!==cameraPointerId)return;dragging=false;cameraPointerId=null;stopMineHold()});window.addEventListener('blur',()=>{dragging=false;cameraPointerId=null;stopMineHold()});
-const skyDayV33=new THREE.Color(0x79ccef),skyDawnV33=new THREE.Color(0xeaa77e),skyNightV33=new THREE.Color(0x101d36),fogDayV33=new THREE.Color(0x79ccef),fogNightV33=new THREE.Color(0x1b2b45),cameraTargetV33=new THREE.Vector3(),cameraDesiredV33=new THREE.Vector3(),mobileFrameModeV33=matchMedia('(max-width: 800px)').matches;let previous=performance.now(),lastTargetCheck=0,lastPetPanelRefresh=0;document.getElementById('jump').addEventListener('pointerdown',e=>{e.preventDefault();if(onGround){verticalVelocity=.255;onGround=false}});function jumpUpdate(dt){if(!onGround){verticalVelocity-=.012*dt;player.position.y+=verticalVelocity*dt;let inMineZone=player.position.y< -3&&player.position.x>-33&&player.position.x<109&&player.position.z>33&&player.position.z<175;let onConveyor=player.position.x>-2.15&&player.position.x<2.15&&player.position.z>conveyorStart-1&&player.position.z<conveyorEnd+1;let floorY=inMineZone?-7.7:(onConveyor?1.08:0);if(player.position.y<=floorY){player.position.y=floorY;verticalVelocity=0;onGround=true}}}const walkParts=player.children.filter((o,i)=>i>=3);function animate(now){requestAnimationFrame(animate);if(document.hidden){previous=now;return;}const minFrameMs=graphicsLevel==='low'?28:(mobileFrameModeV33?20:16);if(now-previous<minFrameMs)return;const dayPhase=(now%240000)/240000;const sunArc=Math.cos((dayPhase-.5)*Math.PI*2);const daylight=Math.max(.18,Math.min(1,(sunArc+.28)/1.18));const nightMix=1-daylight;sun.intensity=.08+daylight*1.48;hemiLight.intensity=.30+daylight*.74;fillLight.intensity=.08+daylight*.13;scene.background.copy(skyDayV33).lerp(skyDawnV33,Math.max(0,1-Math.abs(dayPhase-.5)*7)*.34).lerp(skyNightV33,nightMix);scene.fog.color.copy(fogDayV33).lerp(fogNightV33,nightMix);skyStars.visible=nightMix>.36;skyStars.material.opacity=Math.min(.92,Math.max(0,(nightMix-.25)*1.5));moon.visible=nightMix>.25;moonGlow.visible=moon.visible;moon.material.color.setHex(nightMix>.65?0xe2edff:0x9caec8);fireflies.material.opacity=Math.max(0,(nightMix-.22)*.9);const fp=fireflyGeo.attributes.position.array;for(let fi=0;fi<fireflySeeds.length;fi++){const q=fireflySeeds[fi];fp[fi*3+1]=q.baseY+Math.sin(now*.001*q.speed+q.phase)*.8;fp[fi*3]+=(Math.sin(now*.0003+q.phase)*.002);fp[fi*3+2]+=(Math.cos(now*.00025+q.phase)*.002);}fireflyGeo.attributes.position.needsUpdate=true;pollen.material.opacity=.04+daylight*.23;pollen.visible=daylight>.12;const pp=pollenGeo.attributes.position.array;for(let pi=0;pi<pollenSeed.length;pi++){const q=pollenSeed[pi];pp[pi*3]+=Math.sin(now*.00022+q.phase)*.006*q.drift;pp[pi*3+1]=q.baseY+Math.sin(now*.00045+q.phase)*.7;pp[pi*3+2]+=Math.cos(now*.00019+q.phase)*.005*q.drift;if(pp[pi*3]>175)pp[pi*3]=-175;if(pp[pi*3]<-175)pp[pi*3]=175;if(pp[pi*3+2]>175)pp[pi*3+2]=-175;if(pp[pi*3+2]<-175)pp[pi*3+2]=175;}pollenGeo.attributes.position.needsUpdate=true;butterflies.forEach((b,i)=>{const q=b.userData,phase=now*.001*q.speed+q.phase;q.angle+=Math.sin(phase*.37)*.0008;b.position.x=Math.cos(q.angle)*q.radius+Math.sin(phase)*2.2;b.position.z=Math.sin(q.angle)*q.radius+Math.cos(phase*.8)*2.2;b.position.y=1.5+Math.sin(phase*2.1)*.8;b.rotation.y=-q.angle+Math.PI/2;b.rotation.z=Math.sin(phase*1.7)*.12;q.wings[0].rotation.z=Math.sin(phase*13)*.72;q.wings[1].rotation.z=-Math.sin(phase*13)*.72;b.visible=daylight>.28;});pondRipples.forEach((ring,i)=>{const phase=(now*.00022+i/3)%1;const scale=.7+phase*5.2;ring.scale.setScalar(scale);ring.material.opacity=(1-phase)*.2;});skyClouds.forEach((g,i)=>{g.visible=nightMix<.82;g.position.x+=g.userData.drift;if(g.position.x>225)g.position.x=-225;});wasNight=daylight<.45;let dt=Math.min(Math.max(0,(now-(Number.isFinite(previous)?previous:now))/16.667),1.35);previous=now;crops.forEach(c=>{let age=(now-c.time)/(c.growthSeconds*1000/((Date.now()<activeWeatherUntil?activeWeatherBonus.growth:1))),scale=.015+Math.min(1,age)*c.sizeMultiplier*(c.mutationScale||1);c.mesh.scale.setScalar(scale);const stage=Math.max(0,Math.min(1,age));if(c.growthParts){const stem=c.growthParts.stem;if(stem){stem.scale.y=Math.max(.06,stage);stem.position.y=.52*stem.scale.y;}c.growthParts.leaves.forEach((leaf,i)=>{leaf.visible=stage>.12;const q=Math.max(.015,Math.min(1,(stage-.12)/.5));leaf.scale.set(1.45*q,.32*q,.78*q);leaf.position.y=.72*q;});c.growthParts.fruits.forEach((entry,i)=>{const q=Math.max(0,Math.min(1,(stage-.58)/.42));entry.mesh.visible=q>.02;entry.mesh.scale.copy(entry.base).multiplyScalar(Math.max(.01,q));});}c.mesh.position.y=.5+Math.sin(Math.min(1,age)*Math.PI)*.12*c.sizeMultiplier*(c.mutationScale||1);c.mesh.rotation.z=Math.sin(now*.0018+c.time)*(.025+.025*Math.min(1,age));c.mesh.rotation.x=Math.cos(now*.00125+c.time)*.012;if(age>=1)c.ready=true;if(c.tag)refreshCropTag(c,now)});eggs.forEach((e,i)=>{e.position.z+=.085*dt;if(e.position.z>conveyorEnd-2){e.position.z=conveyorStart+Math.random()*3;let look=randomEgg();e.userData.cost=look.cost;e.userData.rarity=look.name;if(e.children&&e.children[0]&&e.children[0].material&&e.children[0].material.color){e.children[0].material.color.setHex(look.color);if(e.children[2]&&e.children[2].material&&e.children[2].material.emissive)e.children[2].material.emissive.setHex(look.color);}eggTag(e,look)}e.position.y=1.93+Math.sin(now*.002+i)*.035;if(e.userData.tag){e.userData.tag.position.x=e.position.x;e.userData.tag.position.z=e.position.z;e.userData.tag.position.y=3.98+Math.sin(now*.002+i)*.035}e.rotation.y+=.004*dt;e.rotation.z=Math.sin(now*.0015+i)*.012});conveyorParts.forEach((r,i)=>{r.rotation.x=Math.sin(now*.0015+i*.4)*.025});bosses.forEach((b,i)=>{if(b.parent){if(b.userData.hitFlash>0){b.userData.hitFlash=Math.max(0,b.userData.hitFlash-.12*dt);b.rotation.x=Math.sin(now*.06)*b.userData.hitFlash*.13;}else b.rotation.x=0;b.position.y=(b.userData.baseY||0)+Math.sin(now*.0018+i)*.09;b.rotation.y=Math.sin(now*.0008+i)*.12;if(b.userData.nameTag){b.userData.nameTag.position.x=b.position.x;b.userData.nameTag.position.z=b.position.z-3;b.userData.nameTag.position.y=(b.userData.baseY||0)+5.2}}});bossUpdate(dt,now);for(let pi=bossProjectiles.length-1;pi>=0;pi--){const p=bossProjectiles[pi];let dir=p.userData.target.clone().sub(p.position);if(p.userData.zone){p.userData.life-=dt;if(p.userData.life<=0){scene.remove(p);bossProjectiles.splice(bossProjectiles.indexOf(p),1);continue;}let victim=p.userData.targetPet?pet:player;let victimPoint=victim.position.clone().add(new THREE.Vector3(0,1,0));if(p.position.distanceTo(victimPoint)<2.8&&Math.random()<.035*dt){if(p.userData.targetPet){petHP=Math.max(0,petHP-p.userData.damage*.22);petEnergy=Math.max(0,petEnergy-.04);}else playerHP=Math.max(0,playerHP-p.userData.damage*.22);updateUI();}continue;}if(p.userData.meteor){p.position.y=Math.max(.6,p.position.y-.22*dt);p.position.x+=(p.userData.target.x-p.position.x)*.025*dt;p.position.z+=(p.userData.target.z-p.position.z)*.025*dt;dir=p.userData.target.clone().sub(p.position);}let victim=p.userData.targetPet?pet:player;let victimPoint=victim.position.clone().add(new THREE.Vector3(0,1,0));if(dir.length()<.8||p.position.distanceTo(victimPoint)<1.6){if(p.userData.targetPet){petHP=Math.max(0,petHP-p.userData.damage);petEnergy=Math.max(0,petEnergy-.08);if(petHP<=0){petHP=1;petEnergy=0;say('Питомец вымотался и отступил!');}}else playerHP=Math.max(0,playerHP-p.userData.damage);scene.remove(p);bossProjectiles.splice(bossProjectiles.indexOf(p),1);if(!p.userData.targetPet&&playerHP===0){playerHP=100;let home=farms[0];for(const b of bosses){if(b.userData.bossName===window.activeBossName)b.userData.hp=b.userData.maxHp;}for(const b of bosses){if(b.userData.mineBoss&&player.position.y<-3)b.userData.hp=b.userData.maxHp;}player.position.set(home.x,0,home.z+home.d/2+3);pet.position.set(home.x+1,0,home.z+home.d/2+4);say('Ты проиграл бой. Босс восстановил HP!');}updateUI()}else{dir.normalize();p.position.addScaledVector(dir,p.userData.speed*dt);p.rotation.x+=.12*dt;p.rotation.y+=.16*dt}}// Character locomotion: clear alternating arm/leg swing, breathing and head bob.
+window.addEventListener('pointerdown',()=>{if(musicOn)ensureAudio()},{once:true});window.addEventListener('pointerup',e=>{if(e.pointerId!==cameraPointerId)return;const moved=Math.hypot(e.clientX-tapX,e.clientY-tapY);if(dragging&&moved<9)window.findTarget();if(dragging&&moved<9&&!tapMoved&&document.getElementById('modal').style.display!=='block'&&!document.getElementById('hatchOverlay').classList.contains('show')){if(currentTarget&&currentTarget.act)currentTarget.act();else if(selected&&selected.endsWith(' семена'))plantOnFarm(e.clientX,e.clientY)}dragging=false;cameraPointerId=null;stopMineHold()});window.addEventListener('pointercancel',e=>{if(e.pointerId!==cameraPointerId)return;dragging=false;cameraPointerId=null;stopMineHold()});window.addEventListener('blur',()=>{dragging=false;cameraPointerId=null;stopMineHold()});
+const skyDayV33=new THREE.Color(0x79ccef),skyDawnV33=new THREE.Color(0xeaa77e),skyNightV33=new THREE.Color(0x101d36),fogDayV33=new THREE.Color(0x79ccef),fogNightV33=new THREE.Color(0x1b2b45),cameraTargetV33=new THREE.Vector3(),cameraDesiredV33=new THREE.Vector3(),mobileFrameModeV33=matchMedia('(max-width: 800px)').matches;let previous=performance.now(),lastTargetCheck=0,lastPetPanelRefresh=0;document.getElementById('jump').addEventListener('pointerdown',e=>{e.preventDefault();if(onGround){verticalVelocity=.255;onGround=false}});function jumpUpdate(dt){if(currentWorld==='garden'){let gardenDx=player.position.x-gardenCenter.x,gardenDz=player.position.z-gardenCenter.z,gardenDistance=Math.hypot(gardenDx,gardenDz);if(gardenDistance>68){player.position.x=gardenCenter.x+gardenDx/gardenDistance*68;player.position.z=gardenCenter.z+gardenDz/gardenDistance*68;}}if(!onGround){verticalVelocity-=.012*dt;player.position.y+=verticalVelocity*dt;let inMineZone=player.position.y< -3&&player.position.x>-33&&player.position.x<109&&player.position.z>33&&player.position.z<175;let onConveyor=player.position.x>-2.15&&player.position.x<2.15&&player.position.z>conveyorStart-1&&player.position.z<conveyorEnd+1;let floorY=inMineZone?-7.7:(onConveyor?1.08:0);if(player.position.y<=floorY){player.position.y=floorY;verticalVelocity=0;onGround=true}}}function animate(now){requestAnimationFrame(animate);if(document.hidden){previous=now;return;}const minFrameMs=graphicsLevel==='low'?28:(mobileFrameModeV33?20:16);if(now-previous<minFrameMs)return;const dayPhase=(now%240000)/240000;const sunArc=Math.cos((dayPhase-.5)*Math.PI*2);const daylight=Math.max(.18,Math.min(1,(sunArc+.28)/1.18));const nightMix=1-daylight;sun.intensity=.08+daylight*1.48;hemiLight.intensity=.30+daylight*.74;fillLight.intensity=.08+daylight*.13;scene.background.copy(skyDayV33).lerp(skyDawnV33,Math.max(0,1-Math.abs(dayPhase-.5)*7)*.34).lerp(skyNightV33,nightMix);scene.fog.color.copy(fogDayV33).lerp(fogNightV33,nightMix);skyStars.visible=nightMix>.36;skyStars.material.opacity=Math.min(.92,Math.max(0,(nightMix-.25)*1.5));moon.visible=nightMix>.25;moonGlow.visible=moon.visible;moon.material.color.setHex(nightMix>.65?0xe2edff:0x9caec8);fireflies.material.opacity=Math.max(0,(nightMix-.22)*.9);const fp=fireflyGeo.attributes.position.array;for(let fi=0;fi<fireflySeeds.length;fi++){const q=fireflySeeds[fi];fp[fi*3+1]=q.baseY+Math.sin(now*.001*q.speed+q.phase)*.8;fp[fi*3]+=(Math.sin(now*.0003+q.phase)*.002);fp[fi*3+2]+=(Math.cos(now*.00025+q.phase)*.002);}fireflyGeo.attributes.position.needsUpdate=true;pollen.material.opacity=.04+daylight*.23;pollen.visible=daylight>.12;const pp=pollenGeo.attributes.position.array;for(let pi=0;pi<pollenSeed.length;pi++){const q=pollenSeed[pi];pp[pi*3]+=Math.sin(now*.00022+q.phase)*.006*q.drift;pp[pi*3+1]=q.baseY+Math.sin(now*.00045+q.phase)*.7;pp[pi*3+2]+=Math.cos(now*.00019+q.phase)*.005*q.drift;if(pp[pi*3]>175)pp[pi*3]=-175;if(pp[pi*3]<-175)pp[pi*3]=175;if(pp[pi*3+2]>175)pp[pi*3+2]=-175;if(pp[pi*3+2]<-175)pp[pi*3+2]=175;}pollenGeo.attributes.position.needsUpdate=true;butterflies.forEach((b,i)=>{const q=b.userData,phase=now*.001*q.speed+q.phase;q.angle+=Math.sin(phase*.37)*.0008;b.position.x=Math.cos(q.angle)*q.radius+Math.sin(phase)*2.2;b.position.z=Math.sin(q.angle)*q.radius+Math.cos(phase*.8)*2.2;b.position.y=1.5+Math.sin(phase*2.1)*.8;b.rotation.y=-q.angle+Math.PI/2;b.rotation.z=Math.sin(phase*1.7)*.12;q.wings[0].rotation.z=Math.sin(phase*13)*.72;q.wings[1].rotation.z=-Math.sin(phase*13)*.72;b.visible=daylight>.28;});pondRipples.forEach((ring,i)=>{const phase=(now*.00022+i/3)%1;const scale=.7+phase*5.2;ring.scale.setScalar(scale);ring.material.opacity=(1-phase)*.2;});skyClouds.forEach((g,i)=>{g.visible=nightMix<.82;g.position.x+=g.userData.drift;if(g.position.x>225)g.position.x=-225;});wasNight=daylight<.45;let dt=Math.min(Math.max(0,(now-(Number.isFinite(previous)?previous:now))/16.667),1.35);previous=now;crops.forEach(c=>{let age=(now-c.time)/(c.growthSeconds*1000/((Date.now()<activeWeatherUntil?activeWeatherBonus.growth:1))),scale=.015+Math.min(1,age)*c.sizeMultiplier*(c.mutationScale||1);c.mesh.scale.setScalar(scale);const stage=Math.max(0,Math.min(1,age));if(c.growthParts){const stem=c.growthParts.stem;if(stem){stem.scale.y=Math.max(.06,stage);stem.position.y=.52*stem.scale.y;}c.growthParts.leaves.forEach((leaf,i)=>{leaf.visible=stage>.12;const q=Math.max(.015,Math.min(1,(stage-.12)/.5));leaf.scale.set(1.45*q,.32*q,.78*q);leaf.position.y=.72*q;});c.growthParts.fruits.forEach((entry,i)=>{const q=Math.max(0,Math.min(1,(stage-.58)/.42));entry.mesh.visible=q>.02;entry.mesh.scale.copy(entry.base).multiplyScalar(Math.max(.01,q));});}c.mesh.position.y=.5+Math.sin(Math.min(1,age)*Math.PI)*.12*c.sizeMultiplier*(c.mutationScale||1);c.mesh.rotation.z=Math.sin(now*.0018+c.time)*(.025+.025*Math.min(1,age));c.mesh.rotation.x=Math.cos(now*.00125+c.time)*.012;if(age>=1)c.ready=true;if(c.tag)refreshCropTag(c,now)});eggs.forEach((e,i)=>{e.position.z+=.085*dt;if(e.position.z>conveyorEnd-2){e.position.z=conveyorStart+Math.random()*3;let look=randomEgg();e.userData.cost=look.cost;e.userData.rarity=look.name;if(e.children&&e.children[0]&&e.children[0].material&&e.children[0].material.color){e.children[0].material.color.setHex(look.color);if(e.children[2]&&e.children[2].material&&e.children[2].material.emissive)e.children[2].material.emissive.setHex(look.color);}eggTag(e,look)}e.position.y=1.93+Math.sin(now*.002+i)*.035;if(e.userData.tag){e.userData.tag.position.x=e.position.x;e.userData.tag.position.z=e.position.z;e.userData.tag.position.y=3.98+Math.sin(now*.002+i)*.035}e.rotation.y+=.004*dt;e.rotation.z=Math.sin(now*.0015+i)*.012});conveyorParts.forEach((r,i)=>{r.rotation.x=Math.sin(now*.0015+i*.4)*.025});bosses.forEach((b,i)=>{if(b.parent){if(b.userData.hitFlash>0){b.userData.hitFlash=Math.max(0,b.userData.hitFlash-.12*dt);b.rotation.x=Math.sin(now*.06)*b.userData.hitFlash*.13;}else b.rotation.x=0;b.position.y=(b.userData.baseY||0)+Math.sin(now*.0018+i)*.09;b.rotation.y=Math.sin(now*.0008+i)*.12;if(b.userData.nameTag){b.userData.nameTag.position.x=b.position.x;b.userData.nameTag.position.z=b.position.z-3;b.userData.nameTag.position.y=(b.userData.baseY||0)+5.2}}});bossUpdate(dt,now);for(let pi=bossProjectiles.length-1;pi>=0;pi--){const p=bossProjectiles[pi];let dir=p.userData.target.clone().sub(p.position);if(p.userData.zone){p.userData.life-=dt;if(p.userData.life<=0){scene.remove(p);bossProjectiles.splice(bossProjectiles.indexOf(p),1);continue;}let victim=p.userData.targetPet?pet:player;let victimPoint=victim.position.clone().add(new THREE.Vector3(0,1,0));if(p.position.distanceTo(victimPoint)<2.8&&Math.random()<.035*dt){if(p.userData.targetPet){petHP=Math.max(0,petHP-p.userData.damage*.22);petEnergy=Math.max(0,petEnergy-.04);if(petHP<=0)window.handlePetDefeat();}else playerHP=Math.max(0,playerHP-p.userData.damage*.22);updateUI();}continue;}if(p.userData.meteor){p.position.y=Math.max(.6,p.position.y-.22*dt);p.position.x+=(p.userData.target.x-p.position.x)*.025*dt;p.position.z+=(p.userData.target.z-p.position.z)*.025*dt;dir=p.userData.target.clone().sub(p.position);}let victim=p.userData.targetPet?pet:player;let victimPoint=victim.position.clone().add(new THREE.Vector3(0,1,0));if(dir.length()<.8||p.position.distanceTo(victimPoint)<1.6){if(p.userData.targetPet){petHP=Math.max(0,petHP-p.userData.damage);petEnergy=Math.max(0,petEnergy-.08);if(petHP<=0)window.handlePetDefeat();}else playerHP=Math.max(0,playerHP-p.userData.damage);scene.remove(p);bossProjectiles.splice(bossProjectiles.indexOf(p),1);if(!p.userData.targetPet&&playerHP===0){playerHP=100;let home=farms[0];for(const b of bosses){if(b.userData.bossName===window.activeBossName)b.userData.hp=b.userData.maxHp;}for(const b of bosses){if(b.userData.mineBoss&&player.position.y<-3)b.userData.hp=b.userData.maxHp;}player.position.set(home.x,0,home.z+home.d/2+3);pet.position.set(home.x+1,0,home.z+home.d/2+4);say('Ты проиграл бой. Босс восстановил HP!');}updateUI()}else{dir.normalize();p.position.addScaledVector(dir,p.userData.speed*dt);p.rotation.x+=.12*dt;p.rotation.y+=.16*dt}}// Character locomotion: clear alternating arm/leg swing, breathing and head bob.
 const walkPhase=now*.014;
 if(Math.hypot((keys.d?1:0)-(keys.a?1:0)+joy.x,(keys.s?1:0)-(keys.w?1:0)+joy.y)>.08&&!petCarried){playerLegs.forEach((leg,i)=>{leg.rotation.x=Math.sin(walkPhase+i*Math.PI)*.62;});playerArms.forEach((arm,i)=>{arm.rotation.x=Math.sin(walkPhase+i*Math.PI+Math.PI)*.42;arm.rotation.z=(i===0?-.12:.12)+Math.sin(walkPhase+i*Math.PI)*.055;});torso.position.y=1.35+Math.abs(Math.sin(walkPhase))*.035;}
 else{playerLegs.forEach(leg=>leg.rotation.x*=.72);playerArms.forEach((arm,i)=>{arm.rotation.x*=.72;arm.rotation.z+=((i===0?-.12:.12)-arm.rotation.z)*.18;});}
 playerShadow.position.set(player.position.x,.026,player.position.z);playerShadow.material.opacity=Math.max(.08,.22-player.position.y*.045);playerShadow.scale.set(1.05+Math.max(0,player.position.y)*.07,.72+Math.max(0,player.position.y)*.04,1);
 petShadow.position.set(pet.position.x,.023,pet.position.z);petShadow.visible=pet.visible&&!petCarried&&!petResting;
-petEnergy=Math.min(5,petEnergy+.0015*dt);petCollect(dt);for(const o of [...mineNodes])if(o.userData.type==='ore'&&player.position.distanceTo(o.position)<2.1){let kind=o.userData.kind;inventory[kind]=(inventory[kind]||0)+1;scene.remove(o);mineNodes.splice(mineNodes.indexOf(o),1);updateUI()}/* Урожай собирается только вручную через кнопку взаимодействия рядом с растением. */let dx=(keys.d?1:0)-(keys.a?1:0)+joy.x,dz=(keys.s?1:0)-(keys.w?1:0)+joy.y;let len=Math.hypot(dx,dz);if(len>1){dx/=len;dz/=len}let speed=.14*dt;let wx=dx*Math.cos(yaw)+dz*Math.sin(yaw),wz=-dx*Math.sin(yaw)+dz*Math.cos(yaw);let nx=player.position.x+wx*speed,nz=player.position.z+wz*speed;let blocked=false;if(Math.abs(nx)<2.35&&nz>conveyorStart-1&&nz<conveyorEnd+1&&Math.abs(player.position.z-nz)>.01&&onGround)blocked=true;for(const f of farms){let w=f.w||24,d=f.d||22,insideX=Math.abs(nx-f.x)<w/2+.45,insideZ=Math.abs(nz-f.z)<d/2+.45;if(insideX&&insideZ){let nearFront=Math.abs(nz-(f.z+d/2))<.7,nearBack=Math.abs(nz-(f.z-d/2))<.7,nearLeft=Math.abs(nx-(f.x-w/2))<.7,nearRight=Math.abs(nx-(f.x+w/2))<.7;let gateGap=Math.abs(nx-f.x)<3.15&&nearFront;if((nearFront||nearBack||nearLeft||nearRight)&&!gateGap){blocked=true;break}}}if(!blocked){player.position.x=nx;player.position.z=nz;}jumpUpdate(dt);let r=Math.hypot(player.position.x,player.position.z);if(r>850){player.position.x*=850/r;player.position.z*=850/r}if(len>.08){player.rotation.y=Math.atan2(wx,wz);walkParts.forEach((part,i)=>{if(i>=2)part.rotation.x=Math.sin(now*.014+(i%2)*Math.PI)*.5});torso.rotation.z=Math.sin(now*.012)*.025;}if(petResting){pet.position.x=pet.position.x;pet.position.z=pet.position.z;}else if(petCarried&&petEquipped){const fx=Math.sin(player.rotation.y),fz=Math.cos(player.rotation.y);pet.position.set(player.position.x+fx*.72+fz*.48,player.position.y+.82,player.position.z+fz*.72-fx*.48);pet.rotation.y=player.rotation.y;}else{const followX=player.position.x+(len>.08?Math.sin(player.rotation.y+1)*1.3:1.2),followZ=player.position.z+(len>.08?Math.cos(player.rotation.y+1)*1.3:1.2);pet.position.x+=(followX-pet.position.x)*Math.min(.12,.06*dt);pet.position.z+=(followZ-pet.position.z)*Math.min(.12,.06*dt);pet.position.y=player.position.y;}if(pet.userData.attackTimer>0){pet.userData.attackTimer=Math.max(0,pet.userData.attackTimer-.075*dt);const ap=1-pet.userData.attackTimer,wind=Math.sin(Math.min(1,ap*1.35)*Math.PI),strike=Math.max(0,Math.sin(Math.max(0,(ap-.28)/.72)*Math.PI));const forward=new THREE.Vector3(Math.sin(pet.rotation.y),0,Math.cos(pet.rotation.y));pet.position.addScaledVector(forward,wind*.24*dt);pet.scale.set(1+strike*.42,1-strike*.30,1+strike*.52);pet.rotation.z=Math.sin(ap*Math.PI*4)*.16*pet.userData.attackDirection;pet.rotation.x=-wind*.22+strike*.32;pet.position.y+=Math.sin(ap*Math.PI)*.32;const parts=pet.userData.animParts;if(parts){parts.body.rotation.x=-.42+strike*.95;parts.head.rotation.x=-.55+strike*1.05;parts.legs.forEach((leg,i)=>leg.rotation.x=Math.sin(ap*17+i*Math.PI)*.72);parts.tail.rotation.x=Math.sin(ap*19)*.8;}}else{pet.rotation.z=0;pet.rotation.x=0;pet.scale.set(1,1,1);const parts=pet.userData.animParts;if(parts){parts.body.rotation.x=0;parts.head.rotation.x=0;}}const pa=pet.userData.animParts;if(pa){const moving=!petResting&&len>.08,phase=now*.012;pa.body.position.y=.48+Math.sin(now*.006)*.045+(moving?Math.abs(Math.sin(phase*1.35))*.09:0);if(moving){pet.rotation.z=Math.sin(phase*1.35)*.045;pet.rotation.x=Math.sin(phase*1.35+Math.PI/2)*.035;}pa.head.rotation.x=Math.sin(now*.0035)*.055;pa.ears.forEach((ear,i)=>{ear.rotation.z=Math.sin(now*.007+i*.8)*.12});pa.tail.rotation.x=Math.sin(now*.009)*.48;pa.tail.rotation.y=Math.sin(now*.006)*.2;pa.legs.forEach((leg,i)=>{leg.rotation.x=moving?Math.sin(phase+(i%2)*Math.PI)*.48:Math.sin(now*.004+i)*.035});const sg=pet.userData.speciesGroup;if(sg&&sg.userData.birdSpecies)sg.children.forEach((part)=>{if(part.userData.birdWing)part.rotation.z=Math.sin(now*.012)*.48;});}
-const target=cameraTargetV33.set(player.position.x,player.position.y< -3?-7.7:0,player.position.z);let horizontal=10.5*Math.cos(cameraPitch);const desired=cameraDesiredV33.set(player.position.x+Math.sin(yaw)*horizontal,(player.position.y< -3?-7.7:0)+Math.max(3.2,2.8+Math.sin(cameraPitch)*10.5),player.position.z+Math.cos(yaw)*horizontal);desired.y=Math.max(player.position.y+2.6,desired.y);camera.position.lerp(desired,1-Math.pow(.82,dt));camera.position.y=Math.max(player.position.y+2.4,camera.position.y);camera.lookAt(target.x,target.y+1.15,target.z);if(mineHold){if(!mineHold.parent){stopMineHold()}else{let kind=mineHold.userData.hiddenKind||'Камень',need=mineDurationFor(kind);if(player.position.distanceTo(mineHold.position)>5){stopMineHold()}else if(Date.now()-mineHoldStart>=need&&!mineHoldDone){mineHoldDone=true;breakMineRock(mineHold);stopMineHold()}}}if(now-lastTargetCheck>(matchMedia('(max-width: 800px)').matches?360:240)){window.findTarget();let ib=document.getElementById('interactBtn');if(ib){const active=!!(currentTarget&&currentTarget.act);ib.classList.toggle('show',active);ib.style.display=active?'block':'none';ib.textContent=currentTarget&&currentTarget.o&&currentTarget.o.userData.type==='crop'?(currentTarget.o.userData.ready?'СОБРАТЬ':'РАСТЁТ · ОСМОТРЕТЬ'):(currentTarget&&currentTarget.hint&&currentTarget.hint.includes('Поговорить')?'ОБЩАТЬСЯ':(currentTarget&&currentTarget.hint&&currentTarget.hint.includes('Яйцо')?'КУПИТЬ ЯЙЦО':(currentTarget&&currentTarget.hint&&currentTarget.hint.includes('Выйти из шахты')?'ВЫЙТИ ИЗ ШАХТЫ':(currentTarget&&currentTarget.hint&&currentTarget.hint.includes('портал')?'ВОЙТИ / ВЫЙТИ':'ДЕЙСТВИЕ'))))}lastTargetCheck=now}if(document.getElementById('sidePets').classList.contains('open')&&now-lastPetPanelRefresh>650){updateUI();lastPetPanelRefresh=now}const leafArray=leafGeo.attributes.position.array;for(let li=0;li<leafSeeds.length;li++){const q=leafSeeds[li],tt=now*.001*q.speed+q.phase;leafArray[li*3]=q.originX+Math.sin(tt)*1.5;leafArray[li*3+1]=1.4+(Math.sin(tt*.7)+1)*1.6;leafArray[li*3+2]=q.originZ+Math.cos(tt*.8)*1.5;}leafGeo.attributes.position.needsUpdate=true;for(const tr of groveTrees){tr.rotation.z=Math.sin(now*.0008+tr.userData.phase)*tr.userData.amp;tr.rotation.x=Math.cos(now*.00065+tr.userData.phase)*tr.userData.amp*.65;}sun.position.set(Math.cos(dayPhase*Math.PI*2)*58,12+daylight*42,Math.sin(dayPhase*Math.PI*2)*58);// v27 ambient flock and shopkeeper idle animation.
-ambientBirds.forEach((b,i)=>{const q=b.userData,phase=now*.001*q.speed+q.phase,angle=phase*.62+i*1.047,back=player.rotation.y+Math.PI;const tx=player.position.x+Math.sin(angle)*q.radius+Math.sin(back)*1.6,tz=player.position.z+Math.cos(angle)*q.radius+Math.cos(back)*1.6,ty=player.position.y+q.height+Math.sin(phase*1.7)*.48;b.position.x+=(tx-b.position.x)*.035;b.position.y+=(ty-b.position.y)*.045;b.position.z+=(tz-b.position.z)*.035;b.rotation.y=Math.atan2(tx-b.position.x,tz-b.position.z);b.rotation.z=Math.sin(phase*1.4)*.08;q.wings.forEach(w=>{w.pivot.rotation.z=w.side*Math.sin(phase*15)*.78;w.pivot.rotation.x=Math.cos(phase*15)*.12;});b.visible=player.position.y> -3;});
+if(!petResting)petEnergy=Math.min(5,petEnergy+.0012*dt);const activeEnergyPet=petRoster.find(p=>p.name===activePetName);if(activeEnergyPet)activeEnergyPet.energy=petEnergy;petCollect(dt);for(const o of [...mineNodes])if(o.userData.type==='ore'&&player.position.distanceTo(o.position)<2.1){let kind=o.userData.kind;inventory[kind]=(inventory[kind]||0)+1;scene.remove(o);mineNodes.splice(mineNodes.indexOf(o),1);updateUI()}/* Урожай собирается только вручную через кнопку взаимодействия рядом с растением. */let dx=(keys.d?1:0)-(keys.a?1:0)+joy.x,dz=(keys.s?1:0)-(keys.w?1:0)+joy.y;let len=Math.hypot(dx,dz);if(len>1){dx/=len;dz/=len}let speed=.14*dt;let wx=dx*Math.cos(yaw)+dz*Math.sin(yaw),wz=-dx*Math.sin(yaw)+dz*Math.cos(yaw);let nx=player.position.x+wx*speed,nz=player.position.z+wz*speed;let blocked=false;if(Math.abs(nx)<2.35&&nz>conveyorStart-1&&nz<conveyorEnd+1&&Math.abs(player.position.z-nz)>.01&&onGround)blocked=true;for(const f of farms){if(f.world&&f.world!==currentWorld)continue;let w=f.w||24,d=f.d||22,insideX=Math.abs(nx-f.x)<w/2+.45,insideZ=Math.abs(nz-f.z)<d/2+.45;if(insideX&&insideZ){let nearFront=Math.abs(nz-(f.z+d/2))<.7,nearBack=Math.abs(nz-(f.z-d/2))<.7,nearLeft=Math.abs(nx-(f.x-w/2))<.7,nearRight=Math.abs(nx-(f.x+w/2))<.7;let gateGap=Math.abs(nx-f.x)<3.15&&nearFront;if((nearFront||nearBack||nearLeft||nearRight)&&!gateGap){blocked=true;break}}}if(!blocked){player.position.x=nx;player.position.z=nz;}jumpUpdate(dt);let r=Math.hypot(player.position.x,player.position.z);if(r>850){player.position.x*=850/r;player.position.z*=850/r}if(len>.08){player.rotation.y=Math.atan2(wx,wz);torso.rotation.z=Math.sin(now*.012)*.025;}if(petResting){pet.position.x=pet.position.x;pet.position.z=pet.position.z;}else if(petCarried&&petEquipped){const fx=Math.sin(player.rotation.y),fz=Math.cos(player.rotation.y);pet.position.set(player.position.x+fx*.72+fz*.48,player.position.y+.82,player.position.z+fz*.72-fx*.48);pet.rotation.y=player.rotation.y;}else{const followX=player.position.x+(len>.08?Math.sin(player.rotation.y+1)*1.3:1.2),followZ=player.position.z+(len>.08?Math.cos(player.rotation.y+1)*1.3:1.2);pet.position.x+=(followX-pet.position.x)*Math.min(.12,.06*dt);pet.position.z+=(followZ-pet.position.z)*Math.min(.12,.06*dt);pet.position.y=player.position.y;}if(pet.userData.attackTimer>0){pet.userData.attackTimer=Math.max(0,pet.userData.attackTimer-.075*dt);const ap=1-pet.userData.attackTimer,wind=Math.sin(Math.min(1,ap*1.35)*Math.PI),strike=Math.max(0,Math.sin(Math.max(0,(ap-.28)/.72)*Math.PI));const forward=new THREE.Vector3(Math.sin(pet.rotation.y),0,Math.cos(pet.rotation.y));pet.position.addScaledVector(forward,wind*.24*dt);pet.scale.set(1+strike*.42,1-strike*.30,1+strike*.52);pet.rotation.z=Math.sin(ap*Math.PI*4)*.16*pet.userData.attackDirection;pet.rotation.x=-wind*.22+strike*.32;pet.position.y+=Math.sin(ap*Math.PI)*.32;const parts=pet.userData.animParts;if(parts){parts.body.rotation.x=-.42+strike*.95;parts.head.rotation.x=-.55+strike*1.05;parts.legs.forEach((leg,i)=>leg.rotation.x=Math.sin(ap*17+i*Math.PI)*.72);parts.tail.rotation.x=Math.sin(ap*19)*.8;}}else{pet.rotation.z=0;pet.rotation.x=0;pet.scale.set(1,1,1);const parts=pet.userData.animParts;if(parts){parts.body.rotation.x=0;parts.head.rotation.x=0;}}const pa=pet.userData.animParts;if(pa){const moving=!petResting&&len>.08,phase=now*.012;pa.body.position.y=.48+Math.sin(now*.006)*.045+(moving?Math.abs(Math.sin(phase*1.35))*.09:0);if(moving){pet.rotation.z=Math.sin(phase*1.35)*.045;pet.rotation.x=Math.sin(phase*1.35+Math.PI/2)*.035;}pa.head.rotation.x=Math.sin(now*.0035)*.055;pa.ears.forEach((ear,i)=>{ear.rotation.z=Math.sin(now*.007+i*.8)*.12});pa.tail.rotation.x=Math.sin(now*.009)*.48;pa.tail.rotation.y=Math.sin(now*.006)*.2;pa.legs.forEach((leg,i)=>{leg.rotation.x=moving?Math.sin(phase+(i%2)*Math.PI)*.48:Math.sin(now*.004+i)*.035});const sg=pet.userData.speciesGroup;if(sg&&sg.userData.birdSpecies)sg.children.forEach((part)=>{if(part.userData.birdWing)part.rotation.z=Math.sin(now*.012)*.48;});}
+if(pet.userData.attackChest){
+ const duration=pet.userData.attackDuration||.66;
+ const progress=Math.max(0,Math.min(1,1-pet.userData.attackTimer/duration));
+ const bite=Math.sin(progress*Math.PI);
+ const parts=pet.userData.animParts;
+ if(parts){
+  parts.body.rotation.x=-.12+bite*.32;
+  parts.head.rotation.x=-.2+bite*1.12;
+  parts.legs.forEach(function(leg,i){leg.rotation.x=Math.sin(progress*Math.PI+i*Math.PI)*.44;});
+  parts.tail.rotation.x=Math.sin(progress*Math.PI*2)*.42;
+ }
+ if(!pet.userData.attackChestHit&&pet.userData.attackTimer<=duration*.55){
+  pet.userData.attackChestHit=true;
+  applyTreasureChestHitV1(pet.userData.attackChest);
+ }
+ if(pet.userData.attackCoinPile&&!pet.userData.attackCoinPileHit&&pet.userData.attackTimer<=duration*.55){
+  pet.userData.attackCoinPileHit=true;
+  applyCoinPileHitV1(pet.userData.attackCoinPile);
+ }
+ if(pet.userData.attackTimer<=0){
+  pet.userData.attackChest=null;
+  pet.userData.attackChestHit=false;
+  pet.userData.attackCoinPile=null;
+  pet.userData.attackCoinPileHit=false;
+ }
+}
+if(!petResting&&!petCarried){
+ const chest=pet.userData.attackChest;
+ if(chest&&chest.parent){
+  pet.rotation.y=Math.atan2(chest.position.x-pet.position.x,chest.position.z-pet.position.z);
+ }else{
+  const moveX=pet.position.x-pet.userData.lastFacingX,moveZ=pet.position.z-pet.userData.lastFacingZ;
+  if(Number.isFinite(moveX)&&Number.isFinite(moveZ)&&Math.hypot(moveX,moveZ)>.015){
+   pet.rotation.y=Math.atan2(moveX,moveZ);
+  }else if(Math.hypot(player.position.x-pet.position.x,player.position.z-pet.position.z)>.1){
+   pet.rotation.y=Math.atan2(player.position.x-pet.position.x,player.position.z-pet.position.z);
+  }
+ }
+}
+pet.userData.lastFacingX=pet.position.x;
+pet.userData.lastFacingZ=pet.position.z;
+if(currentWorld==='surface'&&onGround&&Math.abs(player.position.x)<1.8&&player.position.z>=conveyorStart&&player.position.z<conveyorEnd){
+ player.position.z=Math.min(conveyorEnd,player.position.z+.035*dt);
+}
+const pickaxeSelected=['Каменная кирка','Бронзовая кирка','Железная кирка','Золотая кирка','Стальная кирка','Дамасская кирка'].includes(selected);
+playerPickaxe.visible=pickaxeSelected||!!mineHold;
+if(mineHold){playerArms[1].rotation.x=-.8+Math.sin(now*.04)*.35;playerArms[1].rotation.z=.34;}
+const target=cameraTargetV33.set(player.position.x,player.position.y< -3?-7.7:0,player.position.z);let horizontal=10.5*Math.cos(cameraPitch);const desired=cameraDesiredV33.set(player.position.x+Math.sin(yaw)*horizontal,(player.position.y< -3?-7.7:0)+Math.max(3.2,2.8+Math.sin(cameraPitch)*10.5),player.position.z+Math.cos(yaw)*horizontal);desired.y=Math.max(player.position.y+2.6,desired.y);camera.position.lerp(desired,1-Math.pow(.82,dt));camera.position.y=Math.max(player.position.y+2.4,camera.position.y);camera.lookAt(target.x,target.y+1.15,target.z);if(mineHold){if(!mineHold.parent){stopMineHold()}else{let kind=mineHold.userData.hiddenKind||'Камень',need=mineDurationFor(kind);if(player.position.distanceTo(mineHold.position)>5){stopMineHold()}else if(Date.now()-mineHoldStart>=need&&!mineHoldDone){mineHoldDone=true;breakMineRock(mineHold);stopMineHold()}}}if(now-lastTargetCheck>(matchMedia('(max-width: 800px)').matches?360:240)){window.findTarget();let ib=document.getElementById('interactBtn');if(ib){const active=!!(currentTarget&&currentTarget.act);ib.classList.toggle('show',active);ib.style.display=active?'block':'none';ib.title=currentTarget&&currentTarget.o&&currentTarget.o.userData.type==='mineRock'?'Для добычи нужна '+({'Железо':'Бронзовая','Золото':'Железная','Алмаз':'Золотая','Дамасская руда':'Стальная'}[currentTarget.o.userData.hiddenKind]||'Каменная')+' кирка; удерживай кнопку':'';ib.textContent=currentTarget&&currentTarget.o&&currentTarget.o.userData.type==='mineRock'?'⛏ '+String(currentTarget.o.userData.hiddenKind||'Камень').toLocaleUpperCase('ru-RU')+' · '+({'Железо':'БРОНЗА','Золото':'ЖЕЛЕЗО','Алмаз':'ЗОЛОТО','Дамасская руда':'СТАЛЬ'}[currentTarget.o.userData.hiddenKind]||'КАМЕНЬ'):(currentTarget&&currentTarget.o&&currentTarget.o.userData.type==='crop'?(currentTarget.o.userData.ready?'СОБРАТЬ':'РАСТЁТ · ОСМОТРЕТЬ'):(currentTarget&&currentTarget.hint&&currentTarget.hint.includes('Поговорить')?'ОБЩАТЬСЯ':(currentTarget&&currentTarget.hint&&currentTarget.hint.includes('Яйцо')?'КУПИТЬ ЯЙЦО':(currentTarget&&currentTarget.hint&&currentTarget.hint.includes('Выйти из шахты')?'ВЫЙТИ ИЗ ШАХТЫ':(currentTarget&&currentTarget.hint&&currentTarget.hint.includes('портал')?'ВОЙТИ / ВЫЙТИ':'ДЕЙСТВИЕ')))))}lastTargetCheck=now}if(document.getElementById('sidePets').classList.contains('open')&&now-lastPetPanelRefresh>650){updateUI();lastPetPanelRefresh=now}const leafArray=leafGeo.attributes.position.array;for(let li=0;li<leafSeeds.length;li++){const q=leafSeeds[li],tt=now*.001*q.speed+q.phase;leafArray[li*3]=q.originX+Math.sin(tt)*1.5;leafArray[li*3+1]=1.4+(Math.sin(tt*.7)+1)*1.6;leafArray[li*3+2]=q.originZ+Math.cos(tt*.8)*1.5;}leafGeo.attributes.position.needsUpdate=true;for(const tr of groveTrees){tr.rotation.z=Math.sin(now*.0008+tr.userData.phase)*tr.userData.amp;tr.rotation.x=Math.cos(now*.00065+tr.userData.phase)*tr.userData.amp*.65;}updateCelestialBodiesV1(dayPhase,daylight,nightMix,sunArc);// v27 ambient flock and shopkeeper idle animation.
+
 polishedNPCs.forEach((n,i)=>{const p=now*.001+n.userData.v27Phase;n.rotation.y=Math.PI+Math.sin(p*.7)*.035;n.position.y=Math.sin(p*1.4)*.018;});
 renderer.render(scene,camera)}
 
 // Expanded progression systems: crop catalogue, rarity eggs, pets, mutations, snacks and events.
-const cropCatalog=[['Морковь','🥕',220,1],['Клубника','🍓',360,1],['Малина','🍇',650,2],['Черника','🫐',900,3],['Кокос','🥥',1800,4],['Драгон фрукт','🐉',4200,6],['Ананас','🍍',1300,2],['Виноград','🍇',1600,3],['Конфетное дерево','🍭',9000,7],['Сахарный тростник','🎋',1100,2],['Помело','🍈',2200,4],['Арбуз','🍉',900,3],['Дыня','🍈',1200,2],['Манго','🥭',2600,5],['Абрикос','🍑',1500,2],['Перец','🌶️',1900,4],['Тыква','🎃',3200,5],['Кабачок','🥒',800,1]];
-const cropRarities={'Морковь':'Обычный','Клубника':'Обычный','Кабачок':'Обычный','Малина':'Необычный','Ананас':'Необычный','Сахарный тростник':'Необычный','Дыня':'Необычный','Абрикос':'Необычный','Черника':'Редкий','Виноград':'Редкий','Арбуз':'Редкий','Кокос':'Сверхредкий','Помело':'Сверхредкий','Перец':'Сверхредкий','Драгон фрукт':'Эпический','Манго':'Эпический','Тыква':'Эпический','Конфетное дерево':'Мифический'};
+const cropCatalog=[
+ ['Морковь','🥕',220,1],['Клубника','🍓',360,1],['Кабачок','🥒',800,1],
+ ['Томат','🍅',520,2],['Кукуруза','🌽',750,2],['Малина','🍇',650,2],
+ ['Лимон','🍋',1100,2],['Ананас','🍍',1300,2],['Сахарный тростник','🎋',1100,2],['Дыня','🍈',1200,2],
+ ['Абрикос','🍑',1500,2],['Черника','🫐',900,3],['Виноград','🍇',1600,3],
+ ['Апельсин','🍊',1700,3],['Арбуз','🍉',900,3],['Кокос','🥥',1800,4],
+ ['Помело','🍈',2200,4],['Перец','🌶️',1900,4],['Банан','🍌',2600,5],
+ ['Манго','🥭',2600,5],['Тыква','🎃',3200,5],['Вишня','🍒',3600,5],
+ ['Драгон фрукт','🐉',4200,6],['Конфетное дерево','🍭',9000,7]
+];
+const cropRarities={
+ 'Морковь':'Обычный','Клубника':'Обычный','Кабачок':'Обычный',
+ 'Томат':'Необычный','Кукуруза':'Необычный','Малина':'Необычный',
+ 'Лимон':'Необычный','Ананас':'Необычный','Сахарный тростник':'Необычный',
+ 'Дыня':'Необычный','Абрикос':'Необычный','Черника':'Редкий',
+ 'Виноград':'Редкий','Апельсин':'Редкий','Арбуз':'Редкий',
+ 'Кокос':'Сверхредкий','Помело':'Сверхредкий','Перец':'Сверхредкий',
+ 'Банан':'Эпический','Манго':'Эпический','Тыква':'Эпический',
+ 'Вишня':'Эпический','Драгон фрукт':'Легендарный','Конфетное дерево':'Мифический'
+};
 for(const k of Object.keys(seedStocks))delete seedStocks[k];for(const [n] of cropCatalog){const r=cropRarities[n]||'Обычный';seedStocks[n]=r==='Обычный'?5:r==='Необычный'?3:r==='Редкий'?2:r==='Сверхредкий'?1:r==='Эпический'?1:0;}seedStock=Object.values(seedStocks).reduce((a,b)=>a+b,0);nextSeedRestock=Date.now()+240000;
 for(const [n] of cropCatalog)inventory[n+' семена']=inventory[n+' семена']||0;
-function seedRarity(price){return price>=7000?'Мифический':price>=3000?'Эпический':price>=1800?'Сверхредкий':price>=600?'Редкий':'Обычный'}
-window.openSeedCatalogue=()=>{let html='<p>Ресток каждые 4 минуты. Семена редких растений появляются значительно реже.</p><div class="shop-grid">'+cropCatalog.map(([n,em,c])=>`<div class="shop-item"><span class="pic">${em}</span><b>${n}</b><p>${cropRarities[n]} · в наличии: ${seedStocks[n]||0}</p><p>Цена: ${c} монет</p><button onclick="buySeedType('${n}',${c})">Купить · ${c}</button></div>`).join('')+'</div>';modal('🌱 Каталог семян',html)};
+const rareSeedRestockChancesV1={'Редкий':.2,'Сверхредкий':.08,'Эпический':.04};
+function refreshRareSeedStocksV1(){
+ const cycle=sharedWorldSeedV1?Math.floor((Date.now()-sharedWorldEpochV1)/240000):0;
+ for(const [name] of cropCatalog){
+  const chance=rareSeedRestockChancesV1[cropRarities[name]];
+  if(chance!==undefined)seedStocks[name]=(sharedWorldSeedV1?sharedWorldRollV1('seed:'+name+':'+cycle):Math.random())<chance?1:0;
+ }
+ seedStock=Object.values(seedStocks).reduce((sum,quantity)=>sum+quantity,0);
+}
+refreshRareSeedStocksV1();
+let observedSeedRestockV1=nextSeedRestock;
+setInterval(function(){
+ if(nextSeedRestock===observedSeedRestockV1)return;
+ observedSeedRestockV1=nextSeedRestock;
+ refreshRareSeedStocksV1();
+ if(document.getElementById('modal').style.display==='block'&&document.getElementById('mt').textContent==='🌱 Магазин семян')openService('seeds');
+},1000);
+window.openSeedCatalogue=()=>{
+ const rarityColors={'Обычный':'#b8d7b8','Необычный':'#65d68a','Редкий':'#68bbff','Сверхредкий':'#ba85ff','Эпический':'#ffbd66','Легендарный':'#ff7e9f','Мифический':'#f47dff'};
+ const rows=cropCatalog.map(([name,emoji,price])=>{
+  const rarity=cropRarities[name]||'Обычный';
+  return `<div class="seed-row"><span class="pic">${emoji}</span><div class="seed-info"><b>${name}</b><span class="seed-rarity" style="--seed-rarity-color:${rarityColors[rarity]||'#fff'}">⭐ ${rarity}</span><small>В наличии: ${seedStocks[name]||0} · Цена: ${price*2} монет</small></div><button onclick="buySeedType('${name}',${price})">Купить · ${price*2}</button></div>`;
+ }).join('');
+ modal('🌱 Каталог семян','<p>Каждый сорт показан отдельной строкой. Редкие семена пополняются реже.</p><div class="seed-list">'+rows+'</div>');
+};
 const oldOpenService=openService;openService=function(type){if(type==='seeds'){openSeedCatalogue();return}return oldOpenService(type)};
 // Rarity egg tiers with user-provided prices; random egg is deliberately equally weighted across pets.
 const eggTiers=[['Обычный',800,'🐱 🐶 🐦 🐿️ 🕊️'],['Необычный',4500,'🐦 🕊️ 🐦‍⬛ 🐿️ 🐱🐶'],['Редкий',10000,'🦎 🐟 🐠 🦆 🐸 🦢'],['Сверхредкий',13000,'🦊 ✨'],['Эпический',30000,'🦌 🐗 🐕🐬 🐹 🐀'],['Легендарный',100000,'🐷 🐖 🧙 🦖 🐭'],['Мифический',500000,'🦏 🦒 🐻 🦝 🐍 🐢 🦍'],['Космический',1200000,'👨‍🚀 🪳 🐪 🦙 🦎 🐄 🐓 🦒'],['Токсический',3000000,'☣️ 🦇 🕊️🎁 🐹🦖 🦎 🐟 🐠 🐸 🦢']];
@@ -438,7 +917,40 @@ const petDefs=[
 ];
 function petChance(p){let list=petDefs.filter(q=>q[4]===p[4]);return list.length?1/list.length:1}function eggTierChance(tier){let weights=eggLooks.map(e=>e.name==='Редкий'?1/12:(e.weight/88)*(11/12));let total=weights.reduce((a,b)=>a+b,0),i=eggLooks.findIndex(x=>x.name===tier);return i>=0?weights[i]/total:0}function oneIn(v){return '1 из '+Math.max(1,Math.round(1/Math.max(v,1e-9)))}
 function pickPetForTier(tier){let list=petDefs.filter(p=>p[4]===tier);if(!list.length)list=petDefs.filter(p=>p[4]==='Обычный');let total=list.reduce((sum,p)=>sum+(p[5]||1),0),roll=Math.random()*total;for(const p of list){roll-=(p[5]||1);if(roll<=0)return p}return list[list.length-1]}
-window.rollHatchPet=function(){let p=window.currentEggTier==='__RANDOM__'?petDefs[Math.floor(Math.random()*petDefs.length)]:pickPetForTier(window.currentEggTier||'Обычный');let tierPets=petDefs.filter(q=>q[4]===p[4]),idx=tierPets.indexOf(p),ability='';if(['Эпический','Легендарный','Мифический','Космический','Токсический'].includes(p[4])&&idx%2===1)ability=({'Эпический':'Рывок · +12% урона','Легендарный':'Второе дыхание · +20% восстановления энергии','Мифический':'Крепкая шкура · −15% урона от босса','Космический':'Звёздный заряд · +18% урона','Токсический':'Ядовитый укус · +22% урона'}[p[4]]);let inside=petChance(p),global=inside*eggTierChance(p[4]);return {name:p[0],emoji:p[1],damage:p[2],hp:p[3],rarity:p[4],ability,chance:inside,globalChance:global}};
+const petAbilityRaritiesV1=['Эпический','Легендарный','Мифический','Космический','Токсический'];
+const petAbilityStylesV1=[
+ {name:'Яростный наскок',kind:'damage'},
+ {name:'Крепкая шкура',kind:'guard'},
+ {name:'Второе дыхание',kind:'energy'}
+];
+function abilityForPetV1(p){
+ const tier=petAbilityRaritiesV1.indexOf(p[4]);
+ if(tier<0)return '';
+ const petsOfTier=petDefs.filter(function (candidate) { return candidate[4]===p[4]; });
+ const index=petsOfTier.indexOf(p);
+ const style=petAbilityStylesV1[(index+tier)%petAbilityStylesV1.length];
+ if(style.kind==='damage'){
+  const amount=[12,18,22][tier%3];
+  return style.name+' «'+p[0]+'» · +'+amount+'% урона';
+ }
+ if(style.kind==='guard')return style.name+' «'+p[0]+'» · −15% урона босса';
+ return style.name+' «'+p[0]+'» · +20% восстановления энергии';
+}
+window.rollHatchPet=function(){let p=window.currentEggTier==='__RANDOM__'?petDefs[Math.floor(Math.random()*petDefs.length)]:pickPetForTier(window.currentEggTier||'Обычный');let inside=petChance(p),global=inside*eggTierChance(p[4]);return {name:p[0],emoji:p[1],damage:p[2],hp:p[3],rarity:p[4],ability:abilityForPetV1(p),chance:inside,globalChance:global}};
+const tapHatchBeforeAbilitiesV1=window.tapHatch;
+window.tapHatch=function(event){
+ const countBefore=petRoster.length;
+ const result=tapHatchBeforeAbilitiesV1(event);
+ if(petRoster.length>countBefore){
+  const petRecord=petRoster[petRoster.length-1];
+  if(petAbilityRaritiesV1.includes(petRecord.rarity)&&!petRecord.ability){
+   const definition=petDefs.find(function (candidate) { return candidate[0]===petRecord.name; });
+   if(definition)petRecord.ability=abilityForPetV1(definition);
+   updateUI();
+  }
+ }
+ return result;
+};
 window.buyTierEgg=()=>say('Яйца можно получить только на конвейере.');
 window.buyRandomEgg=()=>say('Случайные яйца пока отключены.');
 const oldShop=shop;shop=function(){oldShop();let mb=document.getElementById('mb');mb.insertAdjacentHTML('beforeend',`<hr><b>❤️ Лечение</b><button onclick="buyHeal()">Аптечка · 650 монет (+45 HP)</button>`)};
@@ -453,29 +965,94 @@ setInterval(restockSeeds,240000);
 // Crop mutations and variable plant size. Mutation labels are shown when harvesting.
 const mutationPool=[['Большой',.065,1.35],['Длинные корни',.035,1.18],['Вторая голова',.018,1.45],['Полголовы',.009,1.55],['Третья голова',.0012,1.85]];
 const fruitMutationPool=[['Золотые',.012,1.5],['Сияющие',.008,1.35],['Сочные',.018,1.2],['Кристальные',.003,2]];
-let activeWeatherBonus={mutation:0,growth:1,stone:0,big:0,roots:0,cosmic:0};let activeWeatherUntil=0;const oldPlant=plantOnFarm;plantOnFarm=function(x,y){if(window.__plantCallLock)return true;window.__plantCallLock=true;try{let before=crops.length,ok=oldPlant(x,y);if(crops.length>before){let c=crops[crops.length-1],pool=mutationPool.map(q=>[q[0],Math.min(.28,q[1]+(q[0]==='Большой'?activeWeatherBonus.big:q[0]==='Длинные корни'?activeWeatherBonus.roots:activeWeatherBonus.mutation)),q[2]]);if(activeWeatherBonus.cosmic>0)pool.push(['Космическое сияние',activeWeatherBonus.cosmic,1.5]);let m=pool.find(q=>Math.random()<q[1]);c.mutation=m?m[0]:'Обычное';c.mutationScale=m?m[2]:1;c.mass=c.sizeMultiplier*c.mutationScale*(c.mutation==='Большой'?1.35:1);c.fruitCount=(c.baseFruitCount||c.fruitCount||1)*(c.mutation==='Вторая голова'?2:c.mutation==='Третья голова'?3:1);if(c.mutation==='Полголовы')c.fruitCount=1;if(c.mutation==='Длинные корни'){c.fruitSizeMultiplier=1.35;c.fruitCount=Math.max(1,Math.round(c.fruitCount*.85));}if(m){if(m[0]==='Вторая голова'||m[0]==='Третья голова'){let heads=m[0]==='Третья голова'?2:1;for(let hi=0;hi<heads;hi++){let clone=c.mesh.clone();clone.position.x+=(hi+1)*.62;clone.scale.setScalar(.82);c.mesh.add(clone);(c.extraHeads||(c.extraHeads=[])).push(clone)}}if(m[0]==='Полголовы'){c.fruitSizeMultiplier=1.55;}say('Мутация растения: '+m[0])}c.mesh.userData.mutation=c.mutation;}return ok;}catch(err){console.error('Planting error',err);say('Не удалось посадить — попробуй ещё раз');return true;}finally{window.__plantCallLock=false;}};
+function rollFruitMutationV40(){
+  if(Date.now()<activeWeatherUntil&&Number.isInteger(activeWeatherBonus.fruitMutationIndex)&&activeWeatherBonus.fruitMutationIndex>=0&&Math.random()<(activeWeatherBonus.fruitMutationChance||0))return fruitMutationPool[activeWeatherBonus.fruitMutationIndex]||null;
+  return fruitMutationPool.find(q=>Math.random()<Math.min(.18,q[1]+(Date.now()<activeWeatherUntil?(activeWeatherBonus.fruit||0):0)))||null;
+}
+let activeWeatherBonus={mutation:0,growth:1,stone:0,big:0,roots:0,cosmic:0,fruit:0,fruitSize:1,energy:1,fruitMutationIndex:-1,fruitMutationChance:0};let activeWeatherUntil=0;const oldPlant=plantOnFarm;plantOnFarm=function(x,y){if(window.__plantCallLock)return true;window.__plantCallLock=true;try{let before=crops.length,ok=oldPlant(x,y);if(crops.length>before){let c=crops[crops.length-1],pool=mutationPool.map(q=>[q[0],Math.min(.28,q[1]+(q[0]==='Большой'?activeWeatherBonus.big:q[0]==='Длинные корни'?activeWeatherBonus.roots:activeWeatherBonus.mutation)),q[2]]);if(activeWeatherBonus.cosmic>0)pool.push(['Космическое сияние',activeWeatherBonus.cosmic,1.5]);let m=pool.find(q=>Math.random()<q[1]);c.mutation=m?m[0]:'Обычное';c.mutationScale=m?m[2]:1;c.mass=c.sizeMultiplier*c.mutationScale*(c.mutation==='Большой'?1.35:1);c.fruitCount=(c.baseFruitCount||c.fruitCount||1)*(c.mutation==='Вторая голова'?2:c.mutation==='Третья голова'?3:1);if(c.mutation==='Полголовы')c.fruitCount=1;if(c.mutation==='Длинные корни'){c.fruitSizeMultiplier=1.35;c.fruitCount=Math.max(1,Math.round(c.fruitCount*.85));}if(m){if(m[0]==='Вторая голова'||m[0]==='Третья голова'){let heads=m[0]==='Третья голова'?2:1;for(let hi=0;hi<heads;hi++){let clone=c.mesh.clone();clone.position.x+=(hi+1)*.62;clone.scale.setScalar(.82);c.mesh.add(clone);(c.extraHeads||(c.extraHeads=[])).push(clone)}}if(m[0]==='Полголовы'){c.fruitSizeMultiplier=1.55;}say('Мутация растения: '+m[0])}c.mesh.userData.mutation=c.mutation;}return ok;}catch(err){console.error('Planting error',err);say('Не удалось посадить — попробуй ещё раз');return true;}finally{window.__plantCallLock=false;}};
 // Weather event cycle: each event grants a temporary harvest mutation bonus, no destructive terrain effects.
-const weatherEvents=[{name:'☄️ Метеорит',desc:'Редкий шанс кристальных плодов +2%',fruit:.02,cosmic:.01},{name:'🌕 Луна близко',desc:'Шанс длинных корней +5%, плоды крупнее',roots:.05,fruitSize:1.25},{name:'☀️ Опасное солнце',desc:'Шанс мутации «Большой» +8%',big:.08,growth:1.1},{name:'🌎 Землетрясение',desc:'Камень и руда при добыче +2',stone:2},{name:'🌧️ Дождь',desc:'Растения растут на 35% быстрее',growth:1.35,roots:.015},{name:'🌋 Вулканическое извержение',desc:'Урожай +25%, шанс огненных плодов',growth:1.25,fruit:.025},{name:'☄️ Метеоритный дождь',desc:'Шанс мутаций растений +8%',mutation:.08,fruit:.01},{name:'👽 Инопланетяне',desc:'Шанс космической мутации +3%',cosmic:.03,fruit:.015},{name:'⚡ Взрыв электростанции',desc:'Шанс мутации растений +10%, энергия питомцев восстанавливается быстрее',mutation:.10,energy:1.5}];
+const weatherEvents=[{name:'☄️ Метеорит',desc:'Редкий шанс кристальных плодов +2%',fruit:.02,cosmic:.01,fruitMutationIndex:3,fruitMutationChance:.22},{name:'🌕 Луна близко',desc:'Шанс длинных корней +5%, плоды крупнее',roots:.05,fruitSize:1.25,fruitMutationIndex:1,fruitMutationChance:.18},{name:'☀️ Опасное солнце',desc:'Шанс мутации «Большой» +8%',big:.08,growth:1.1,fruitMutationIndex:0,fruitMutationChance:.16},{name:'🌎 Землетрясение',desc:'Камень и руда при добыче +2',stone:2},{name:'🌧️ Дождь',desc:'Растения растут на 35% быстрее',growth:1.35,roots:.015,fruitMutationIndex:2,fruitMutationChance:.18},{name:'🌋 Вулканическое извержение',desc:'Урожай +25%, шанс огненных плодов',growth:1.25,fruit:.025,fruitMutationIndex:0,fruitMutationChance:.2},{name:'☄️ Метеоритный дождь',desc:'Шанс мутаций растений +8%',mutation:.08,fruit:.01,fruitMutationIndex:3,fruitMutationChance:.2},{name:'👽 Инопланетяне',desc:'Шанс космической мутации +3%',cosmic:.03,fruit:.015,fruitMutationIndex:3,fruitMutationChance:.22},{name:'⚡ Взрыв электростанции',desc:'Шанс мутации растений +10%, энергия питомцев восстанавливается быстрее',mutation:.10,energy:1.5,fruitMutationIndex:2,fruitMutationChance:.16}];
 // v29 weather cycle is scheduled below with visible rain and longer, balanced events.
 // Distinct mine-boss data and more readable boss rewards / attack tuning.
 const bossBalance=[
+ ['Пушистый слизень',90,.2,120,1,'Обычный',100,7000,'Мягкий толчок'],['Каменный жук',135,.3,180,3,'Обычный',72,35000,'Каменный панцирь'],
  ['Лесной голем',110,.6,220,4,'Обычный',100,45000,'Корни из земли'],['Каменный титан',190,.8,360,9,'Необычный',85,60000,'Каменный обвал'],['Лавовый зверь',280,1.1,520,18,'Редкий',70,75000,'Огненная волна'],['Кристальный страж',340,1.3,650,24,'Редкий',65,80000,'Кристальные осколки'],['Пустынный скорпион',460,1.6,850,35,'Сверхредкий',55,95000,'Ядовитое жало'],['Лунный волк',620,2.0,1200,55,'Эпический',45,120000,'Лунный рывок'],['Грибной великан',760,2.2,1450,68,'Эпический',42,125000,'Споры замедления'],['Железный рыцарь',980,2.8,1900,90,'Легендарный',32,150000,'Удар щитом'],['Грозовой дракон',1250,3.2,2400,120,'Легендарный',28,165000,'Молния по земле'],['Ледяной медведь',1600,3.8,3100,160,'Мифический',20,210000,'Ледяное дыхание'],['Песчаный червь',1950,4.4,3800,190,'Мифический',18,225000,'Подземный бросок'],['Теневой страж',2400,5.0,4800,240,'Космический',12,270000,'Теневой разлом'],
- ['КИСЛОТНЫЙ БОСС',1450,4.2,2600,135,'Токсический',10,300000,'Кислотный плевок'],['РУДНЫЙ ГОЛЕМ',4200,6.8,8200,420,'Мифический',7,360000,'Рудный обвал'],['КРИСТАЛЬНЫЙ СТРАЖ',5200,7.4,10500,520,'Космический',5,420000,'Кристальный залп'],['КРИСТАЛЬНЫЙ ДРАКОН',2100,4.8,4200,210,'Мифический',16,240000,'Кристальный шторм'],['ЛАВОВЫЙ ТИТАН',2800,5.6,5600,280,'Космический',10,300000,'Лавовый метеор'],['ПОДЗЕМНЫЙ КОЛОСС',3400,6.2,6800,340,'Космический',8,330000,'Сейсмический удар']
+ ['КИСЛОТНЫЙ БОСС',1450,4.2,2600,135,'Токсический',10,300000,'Кислотный плевок'],['РУДНЫЙ ГОЛЕМ',4200,6.8,8200,420,'Мифический',7,360000,'Рудный обвал'],['КРИСТАЛЬНЫЙ СТРАЖ',5200,7.4,10500,520,'Космический',5,420000,'Кристальный залп'],['КРИСТАЛЬНЫЙ ДРАКОН',2100,4.8,4200,210,'Мифический',16,240000,'Кристальный шторм'],['ЛАВОВЫЙ ТИТАН',2800,5.6,5600,280,'Космический',10,300000,'Лавовый метеор'],['ПОДЗЕМНЫЙ КОЛОСС',3400,6.2,6800,340,'Космический',8,330000,'Сейсмический удар'],['ЗВЁЗДНЫЙ ХРАНИТЕЛЬ',2600,4.2,5200,220,'Мифический',70,60000,'Звёздный луч']
 ];
-for(const b of bosses){let row=bossBalance.find(x=>x[0].toLowerCase()===String(b.userData.bossName).toLowerCase());if(row){b.userData.maxHp=row[1];b.userData.hp=row[1];b.userData.damage=row[2];b.userData.damagePerSecond=row[2];b.userData.reward=row[3];b.userData.minPower=row[4];b.userData.rarity=row[5];b.userData.spawnChance=row[6]??100;b.userData.spawnDelay=row[7]??45000;b.userData.abilityName=row[8]||'Особая атака';b.userData.attackCooldown=0;b.userData.strikeCooldown=0;b.userData.attackStyle=(bosses.indexOf(b)+(b.userData.mineBoss?2:0))%6;if(b.userData.nameTag?.userData?.setText)b.userData.nameTag.userData.setText(b.userData.bossName+'\n'+row[5]+' · HP '+row[1]+'\nУРОН '+row[2]+'/с · МИН. СИЛА '+row[4]+'\n'+row[8]);}}
+for(const b of bosses){const typeInfo=bossTypes.find(info=>info.name.toLowerCase()===String(b.userData.bossName).toLowerCase());b.userData.baseScale=b.userData.baseScale||(typeInfo&&typeInfo.scale)||(b.userData.mineBoss?1.75:1);let row=bossBalance.find(x=>x[0].toLowerCase()===String(b.userData.bossName).toLowerCase());if(row){b.userData.maxHp=row[1];b.userData.hp=row[1];b.userData.damage=row[2];b.userData.damagePerSecond=row[2];b.userData.reward=row[3];b.userData.minPower=row[4];b.userData.rarity=row[5];b.userData.spawnChance=row[6]??100;b.userData.spawnDelay=row[7]??45000;b.userData.abilityName=row[8]||'Особая атака';b.userData.attackCooldown=0;b.userData.strikeCooldown=0;b.userData.attackStyle=(bosses.indexOf(b)+(b.userData.mineBoss?2:0))%6;if(b.userData.nameTag?.userData?.setText)b.userData.nameTag.userData.setText(b.userData.bossName+'\n'+row[5]+' · HP '+row[1]+'\nУРОН '+row[2]+'/с · МИН. СИЛА '+row[4]+'\n'+row[8]);}}
 
 // Increase boss durability for a longer progression-focused fight. Keep the health bars and labels in sync.
 for(const b of bosses){const factor=b.userData.mineBoss?3:2.5;b.userData.maxHp=Math.round((b.userData.maxHp||b.userData.hp||100)*factor);b.userData.hp=b.userData.maxHp;if(b.userData.nameTag?.userData?.setText){const u=b.userData;b.userData.nameTag.userData.setText(u.bossName+'\n'+(u.rarity||'Босс')+' · HP '+u.maxHp+'\nУРОН '+(u.damage||1)+'/с · МИН. СИЛА '+(u.minPower||1)+'\n'+(u.abilityName||'Особая атака'));}}
 
+function bossWorldOf(b){return b.userData.world||(b.userData.mineBoss?'mine':'surface');}
+function bossWorldMatches(b){return bossWorldOf(b)===currentWorld;}
+function bossSpawnPosition(b){const world=bossWorldOf(b);if(world==='mine')return{x:-22+Math.random()*116,y:-7.7,z:48+Math.random()*112};if(world==='star'){const a=Math.random()*Math.PI*2,r=25+Math.random()*27;return{x:480+Math.cos(a)*r,y:0,z:480+Math.sin(a)*r};}const a=Math.random()*Math.PI*2,r=108+Math.random()*48;return{x:Math.cos(a)*r,y:0,z:Math.sin(a)*r};}
+const bossSceneryRockGeometryV1=new THREE.IcosahedronGeometry(1,0),bossSceneryCrystalGeometryV1=new THREE.OctahedronGeometry(1,0);
+const bossSceneryRockMaterialV1=mat(0x68706a),bossSceneryCrystalMaterialV1=mat(0x54d8e6),bossSceneryGlowMaterialV1=mat(0xe4c56b);
+function createBossSceneryV1(b){
+ const group=new THREE.Group(),world=bossWorldOf(b);
+ for(let i=0;i<5;i++){
+  const angle=i*Math.PI*2/5+(bosses.indexOf(b)%3)*.28,radius=14+(i%3)*2.7;
+  const rock=new THREE.Mesh(bossSceneryRockGeometryV1,bossSceneryRockMaterialV1);
+  rock.position.set(Math.cos(angle)*radius,.25,Math.sin(angle)*radius);
+  rock.scale.set(.9+(i%2)*.55,.55+(i%3)*.24,.8+(i%2)*.35);
+  rock.rotation.set(i*.31,i*.7,i*.22);rock.castShadow=true;rock.receiveShadow=true;group.add(rock);
+  if(i%2===0){
+   const crystal=new THREE.Mesh(bossSceneryCrystalGeometryV1,world==='mine'?bossSceneryGlowMaterialV1:bossSceneryCrystalMaterialV1);
+   crystal.position.set(Math.cos(angle)* (radius+1),.85,Math.sin(angle)*(radius+1));
+   crystal.scale.set(.48,.95,.48);crystal.rotation.y=i*.4;crystal.castShadow=true;group.add(crystal);
+  }
+ }
+ group.position.set(b.position.x,bossWorldOf(b)==='mine'?-7.7:0,b.position.z);
+ group.userData.world=world;group.visible=false;scene.add(group);b.userData.scenery=group;
+}
+for(const boss of bosses)createBossSceneryV1(boss);
+let bossSpawnSchedulerV1=0;
+function spawnBossFromPoolV1(){
+ const eligible=bosses.filter(b=>{
+  if(b.parent)return false;
+  const world=bossWorldOf(b),cap=world==='star'?1:world==='mine'?3:4;
+  return bosses.filter(other=>other.parent&&bossWorldOf(other)===world).length<cap;
+ });
+ if(!eligible.length)return;
+ const total=eligible.reduce((sum,b)=>sum+Math.max(0,Number(b.userData.spawnChance)||0),0);
+ if(total<=0)return;
+ let roll=Math.random()*total,boss=eligible[eligible.length-1];
+ for(const candidate of eligible){roll-=Math.max(0,Number(candidate.userData.spawnChance)||0);if(roll<=0){boss=candidate;break;}}
+ const world=bossWorldOf(boss),point=bossSpawnPosition(boss);
+ boss.position.set(point.x,point.y,point.z);boss.userData.homeX=point.x;boss.userData.homeZ=point.z;
+ boss.userData.hp=boss.userData.maxHp;boss.userData.attackCooldown=0;boss.userData.strikeCooldown=0;
+ boss.visible=currentWorld===world;scene.add(boss);
+ if(boss.userData.nameTag){boss.userData.nameTag.position.set(point.x,world==='mine'?-2.2:5,point.z-3);boss.userData.nameTag.visible=boss.visible;scene.add(boss.userData.nameTag);}
+ if(boss.userData.arena){boss.userData.arena.position.set(point.x,-.1,point.z);boss.userData.arena.visible=boss.visible;scene.add(boss.userData.arena);}
+ if(boss.userData.scenery){boss.userData.scenery.position.set(point.x,world==='mine'?-7.7:0,point.z);boss.userData.scenery.visible=true;}
+ if(currentWorld===world)say('Появился босс: '+boss.userData.bossName);
+}
+function scheduleBossSpawn(b){if(b&&b.userData.scenery)b.userData.scenery.visible=false;if(!bossSpawnSchedulerV1)bossSpawnSchedulerV1=setInterval(()=>{if(!window.__petWorldNetApi?.online)spawnBossFromPoolV1()},30000);}
+for(const b of bosses){if(b.parent)scene.remove(b);if(b.userData.nameTag&&b.userData.nameTag.parent)b.userData.nameTag.parent.remove(b.userData.nameTag);if(b.userData.arena&&b.userData.arena.parent)b.userData.arena.parent.remove(b.userData.arena);b.visible=false;scheduleBossSpawn(b);}
 // Heal bought in shop is usable while fighting; defeat resets the boss and returns the player to their home plot.
 window.currentEggTier=window.currentEggTier||'Обычный';
 
 
 // Mine progression, home pet bed and pet survival rules.
-// A pet that is defeated consumes one snack and returns home; without a snack it is lost from the active collection.
+// Defeated pets return home and recover after a short cooldown.
 const homeFarm=farms[0];
 /* Beds are player-placed on the marked green lawn. */
-window.handlePetDefeat=function(){const activeIndex=petRoster.findIndex(p=>p.name===activePetName);const active=activeIndex>=0?petRoster[activeIndex]:null;if((inventory['Вкусняшка']||0)>0){inventory['Вкусняшка']--;const bed=pet.userData.restBed||petBeds.find(b=>b.userData.home)||petBeds[0];petHP=Math.max(1,active?.hp||14);if(active){active.hp=petHP;active.energy=petEnergy;}pet.position.set(bed.position.x,0,bed.position.z+1.6);pet.visible=true;petEquipped=true;petCarried=false;say('Питомец спасён вкусняшкой и вернулся на лежанку. Энергия не восстановлена — дай ему отдохнуть!');}else{if(activeIndex>=0)petRoster.splice(activeIndex,1);petEquipped=false;petCarried=false;pet.visible=false;petHP=0;activePetName='';activePetEmoji='';say('Питомец погиб без вкусняшки и исчез из коллекции.');}updateUI();};
+let petFainting=false;
+window.handlePetDefeat=function(){
+ if(petFainting)return;
+ const active=petRoster.find(p=>p.name===activePetName);
+ if(!active)return;
+ petFainting=true;const petId=active.uid,maxHp=active.hpMax||Math.max(14,Number(active.hp)||14);
+ active.hpMax=maxHp;active.hp=0;active.energy=0;petHP=0;petEnergy=0;petResting=false;petCarried=false;pet.visible=false;
+ updateUI();say('Питомец вымотался и временно отступил. Он не потерян!');
+ setTimeout(()=>{
+  petFainting=false;const recovered=petRoster.find(p=>p.uid===petId);if(!recovered)return;
+  recovered.hp=Math.max(1,Math.ceil((recovered.hpMax||maxHp)*.35));recovered.energy=1.5;
+  if(recovered.name===activePetName){petHP=recovered.hp;petEnergy=recovered.energy;pet.visible=petEquipped;pet.position.set(player.position.x+1,player.position.y,player.position.z+1);}
+  updateUI();if(recovered.name===activePetName)say(recovered.name+' вернулся: '+recovered.hp+' HP и немного энергии.');
+ },12000);
+};
 // Keep mining rewards gated by the current pickaxe tier. More valuable deposits take longer to break.
 window.tradeOre=(ore,cost)=>{cost=Math.max(1,Number(cost)||1);if((inventory['Камень']||0)<cost){say('Нужно '+cost+' камня для обмена');return}inventory['Камень']-=cost;inventory[ore]=(inventory[ore]||0)+1;updateUI();openService('forge');say('Обмен: получено '+ore)};
 // Make the forge a real progression station with all ingot recipes, stone exchange and boss-gated tools.
@@ -483,7 +1060,7 @@ const previousOpenService=openService;
 openService=function(type){if(type!=='forge')return previousOpenService(type);modal('🔥 Кузница и большая печь',`<p><b>Ресурсы:</b> 🪨 Камень ${inventory['Камень']||0} · ⚫ Уголь ${inventory['Уголь']||0} · 🟠 Медь ${inventory['Медь']||0} · ⚪ Олово ${inventory['Олово']||0} · ⛓️ Железо ${inventory['Железо']||0} · 🟡 Золото ${inventory['Золото']||0} · 💎 Алмазы ${inventory['Алмаз']||0}</p><p><b>Обмен камня:</b> 25 → уголь · 35 → медь · 40 → олово · 55 → железо · 85 → золото · 180 → алмаз.</p><button onclick="tradeOre('Уголь',25)">25 камня → 1 уголь</button><button onclick="tradeOre('Медь',35)">35 камня → 1 медь</button><button onclick="tradeOre('Олово',40)">40 камня → 1 олово</button><button onclick="tradeOre('Железо',55)">55 камня → 1 железо</button><button onclick="tradeOre('Золото',85)">85 камня → 1 золото</button><button onclick="tradeOre('Алмаз',180)">180 камня → 1 алмаз</button><hr><b>🔥 Плавка в печи</b><button onclick="smelt('Медный слиток','Медь',3)">3 медной руды + 1 уголь → медный слиток</button><button onclick="smelt('Оловянный слиток','Олово',3)">3 оловянной руды + 1 уголь → оловянный слиток</button><button onclick="smelt('Железный слиток','Железо',3)">3 железной руды + 1 уголь → железный слиток</button><button onclick="smelt('Золотой слиток','Золото',3)">3 золотой руды + 1 уголь → золотой слиток</button><button onclick="smeltBronze()">1 медный слиток + 1 оловянный слиток + 1 уголь → бронзовый слиток</button><button onclick="smeltSteel()">5 железа + 5 угля → стальной слиток</button><button onclick="smeltDamascus()">5 стальных слитков → дамасский слиток</button><hr><b>⛏️ Улучшение кирки</b><p>Порядок: каменная → бронзовая → железная → золотая → стальная → дамасская. Для каждого улучшения нужно победить босса.</p><button onclick="upgradePick('Бронзовая кирка','Бронзовый слиток',4,'Кислотный босс')">Бронзовая: 4 бронзы + победа над Кислотным боссом</button><button onclick="upgradePick('Железная кирка','Железный слиток',6,'Кристальный дракон')">Железная: 6 железа + победа над Кристальным драконом</button><button onclick="upgradePick('Золотая кирка','Золотой слиток',8,'Лавовый титан')">Золотая: 8 золота + победа над Лавовым титаном</button><button onclick="upgradePick('Стальная кирка','Стальной слиток',10,'Подземный колосс')">Стальная: 10 стали + победа над Подземным колоссом</button><button onclick="upgradePick('Дамасская кирка','Дамасский слиток',3,'Рудный голем')">Дамасская: 3 дамасских слитка + победа над Рудным големом</button>`)};
 // Boss attacks can also injure the active companion while it is fighting in melee.
 const previousBossUpdate=bossUpdate;
-bossUpdate=function(dt,now){previousBossUpdate(dt,now);if(!petEquipped||petCarried||!pet.visible||!activePetName)return;const active=petRoster.find(p=>p.name===activePetName);if(!active)return;for(const b of bosses){if(!b.parent||((player.position.y<-3)!==!!b.userData.mineBoss))continue;if(player.position.distanceTo(b.position)<17&&Math.random()<.0025*dt){petHP=Math.max(0,petHP-1);active.hp=petHP;if(petHP<=0){window.handlePetDefeat();break}}}};
+bossUpdate=function(dt,now){previousBossUpdate(dt,now);if(!petEquipped||petCarried||!pet.visible||!activePetName)return;const active=petRoster.find(p=>p.name===activePetName);if(!active)return;for(const b of bosses){if(!b.parent||!bossWorldMatches(b))continue;if(player.position.distanceTo(b.position)<17&&Math.random()<.0025*dt){petHP=Math.max(0,petHP-1);active.hp=petHP;if(petHP<=0){window.handlePetDefeat();break}}}};
 
 
 // Two companion slots: equipped pets are kept separate from the pet collection.
@@ -520,9 +1097,6 @@ const itemStyle=document.createElement('style');itemStyle.textContent='.item-gri
 const polishedNPCs=[];
 scene.traverse(o=>{if(o.userData&&o.userData.type==='npc'&&!o.userData.v27Polished){o.userData.v27Polished=true;polishedNPCs.push(o);const trim=new THREE.MeshStandardMaterial({color:0xf2d28a,roughness:.72}),darkTrim=new THREE.MeshStandardMaterial({color:0x28384a,roughness:.8}),skinHi=new THREE.MeshStandardMaterial({color:0xffd5b5,roughness:.9});const addNpc=(geo,m,x,y,z)=>{const q=new THREE.Mesh(geo,m);q.position.set(x,y,z);q.castShadow=true;o.add(q);return q;};addNpc(new THREE.BoxGeometry(.48,.09,.055),trim,0,1.72,.265);addNpc(new THREE.BoxGeometry(.3,.23,.06),darkTrim,0,1.02,.29);for(const x of [-.34,.34]){addNpc(new THREE.SphereGeometry(.075,10,8),skinHi,x,.9,.03);addNpc(new THREE.BoxGeometry(.1,.055,.06),trim,x,1.02,.12);}addNpc(new THREE.BoxGeometry(.12,.045,.025),trim,0,1.38,.29);o.userData.v27Phase=Math.random()*6.28;}});
 // A small colourful flock follows the player, circles nearby, and flaps its wings.
-const ambientBirds=[];
-function makeAmbientBird(color,belly,phase){const g=new THREE.Group(),bodyMat=new THREE.MeshStandardMaterial({color,roughness:.68}),bellyMat=new THREE.MeshStandardMaterial({color:belly,roughness:.78}),beakMat=new THREE.MeshStandardMaterial({color:0xffbd4a,roughness:.65}),eyeMat=new THREE.MeshBasicMaterial({color:0x18202a});const body=new THREE.Mesh(new THREE.SphereGeometry(.25,14,10),bodyMat);body.scale.set(1.05,.78,1.35);body.castShadow=true;g.add(body);const head=new THREE.Mesh(new THREE.SphereGeometry(.17,12,10),bodyMat);head.position.set(0,.16,.25);g.add(head);const bib=new THREE.Mesh(new THREE.SphereGeometry(.15,12,9),bellyMat);bib.position.set(0,-.045,.22);bib.scale.set(.85,.8,.65);g.add(bib);const beak=new THREE.Mesh(new THREE.ConeGeometry(.075,.2,7),beakMat);beak.rotation.x=Math.PI/2;beak.position.set(0,.12,.45);g.add(beak);for(const x of [-1,1]){const eye=new THREE.Mesh(new THREE.SphereGeometry(.025,8,6),eyeMat);eye.position.set(x*.105,.205,.365);g.add(eye);}const wings=[];for(const x of [-1,1]){const pivot=new THREE.Group();pivot.position.set(x*.18,.06,0);const wing=new THREE.Mesh(new THREE.SphereGeometry(.22,12,8),bodyMat);wing.scale.set(1.45,.2,.72);wing.position.x=x*.16;wing.rotation.z=x*.12;pivot.add(wing);g.add(pivot);wings.push({pivot,side:x});}for(let k=-1;k<=1;k++){const tail=new THREE.Mesh(new THREE.ConeGeometry(.065,.32,7),bodyMat);tail.rotation.x=-Math.PI/2;tail.rotation.z=k*.22;tail.position.set(k*.07,-.02,-.31);g.add(tail);}g.userData={wings,phase,speed:.7+Math.random()*.25,radius:3.5+Math.random()*2.2,height:3.3+Math.random()*1.8};scene.add(g);ambientBirds.push(g);return g;}
-[[0x35a9e8,0xf5f7ff],[0xf0c34c,0xfff0b3],[0xf08a48,0xffe1c4],[0x8b72d8,0xe9e0ff],[0x4ebc83,0xdaf8e6],[0xe36b91,0xffe1ec]].forEach((c,i)=>makeAmbientBird(c[0],c[1],i*1.047));
 updateUI();
 
 function resizeGame(){const w=Math.max(1,Math.round(document.documentElement.clientWidth||innerWidth)),h=Math.max(1,Math.round(document.documentElement.clientHeight||innerHeight));if(!camera||!renderer||!Number.isFinite(w/h))return;camera.aspect=w/h;camera.updateProjectionMatrix();const mobile=matchMedia('(max-width: 800px)').matches;const ratio=graphicsLevel==='high'?(mobile?1.3:1.8):graphicsLevel==='medium'?(mobile?1.15:1.5):(mobile?.85:1.05);renderer.setPixelRatio(Math.min(devicePixelRatio||1,ratio));renderer.setSize(w,h,true);renderer.domElement.style.width=w+'px';renderer.domElement.style.height=h+'px';}renderer.domElement.addEventListener('webglcontextlost',e=>{e.preventDefault();const n=document.createElement('div');n.id='webglLostNotice';n.style.cssText='position:fixed;inset:0;z-index:100001;background:#10251eeF;color:#fff;display:grid;place-items:center;padding:26px;text-align:center;font:16px Arial';n.textContent='Графика была приостановлена браузером. Перезагрузи страницу, чтобы продолжить игру.';document.body.appendChild(n);});
@@ -593,14 +1167,8 @@ window.choosePet=function(i){const p=petRoster[i];if(!p)return;if(!equippedPetId
 // Equip tap only works on the game canvas; duplicate names are distinguished by UID.
 window.holdPetToEquip=function(i){if(!petRoster[i])return;pendingPetEquipIndex=i;say('Питомец взят в руки. Нажми на игровое поле, чтобы экипировать.');};
 document.addEventListener('pointerdown',function(e){if(pendingPetEquipIndex===null)return;if(e.target&&e.target.closest&&e.target.closest('[data-pet-equip-hold]'))return;const i=pendingPetEquipIndex;pendingPetEquipIndex=null;const p=petRoster[i];if(!p)return;if(!equippedPetIds.has(p.uid)&&equippedPetIds.size>=2){say('Максимум 2 питомца одновременно');return;}window.choosePet(i);say(p.name+' экипирован!');},{passive:true});
-// Rare snack shop stock: every 5-minute shop cycle has a 1-in-12 chance to offer one.
-delete inventory['Вкусняшка'];let snackShopStock=0;function refreshSnackStock(){snackShopStock=(Math.random()<1/12)?1:0;}
-refreshSnackStock();
-const oldSnackShop=shop;shop=function(){oldSnackShop();const mb=document.getElementById('mb');mb.insertAdjacentHTML('beforeend',`<hr><b>🍬 Редкая вкусняшка</b><p>Появляется в магазине с шансом 1 из 12 при обновлении ассортимента.</p><p>В наличии: ${snackShopStock}</p><button ${snackShopStock?'':'disabled'} onclick="buyRareSnack()">Купить редкую вкусняшку · 5000 монет</button>`);};
-window.buyRareSnack=function(){if(!snackShopStock){say('Вкусняшки сейчас нет. Жди обновления магазина.');return;}if(coins<5000){say('Нужно 5000 монет');return;}coins-=5000;snackShopStock=0;inventory['Редкая вкусняшка']=(inventory['Редкая вкусняшка']||0)+1;updateUI();say('Получена редкая вкусняшка!');shop();};
-// Restock seeds and the rare snack together; announce every refresh on-screen.
-const previousSeedRefresh=nextSeedRestock;
-setInterval(()=>{if(Date.now()>=nextSeedRestock){refreshSnackStock();say('🌱 Магазин семян обновлён! Ассортимент пополнен. '+(snackShopStock?'🍬 В магазине появилась редкая вкусняшка!':'Вкусняшки в этот раз нет.'));}},1500);
+delete inventory['Вкусняшка'];
+delete inventory['Редкая вкусняшка'];
 // Improve hatch celebration: short sequence of glow, bounce, sparkle and reveal.
 const hatchStyle=document.createElement('style');hatchStyle.textContent=`#hatchPet{animation:petRevealPop 1.35s cubic-bezier(.2,1.5,.4,1) both,petGlow 1.2s ease-in-out .2s 3;filter:drop-shadow(0 0 16px #fff8) drop-shadow(0 8px 8px #0008)}#hatchEggWrap.reveal:before,#hatchEggWrap.reveal:after{content:'✦  ✧  ✦';position:absolute;inset:-10px;color:#ffe58a;font-size:23px;letter-spacing:15px;pointer-events:none;animation:hatchSpark .9s ease-in-out 3}#hatchEggWrap.reveal:after{content:'✨';font-size:30px;inset:auto -12px 0 auto;animation:hatchSpark .7s ease-in-out 4}@keyframes petGlow{50%{filter:drop-shadow(0 0 28px #fff) drop-shadow(0 0 18px #ffe58a)}}@keyframes hatchSpark{0%{opacity:0;transform:scale(.3) rotate(-25deg)}50%{opacity:1;transform:scale(1.25) rotate(12deg)}100%{opacity:0;transform:scale(.5) rotate(35deg)}}@keyframes petRevealPop{0%{transform:scale(.1) rotate(-35deg);opacity:0}55%{transform:scale(1.35) rotate(12deg);opacity:1}75%{transform:scale(.9) rotate(-7deg)}100%{transform:scale(1) rotate(0)}}#hatchCard{animation:hatchCardIn .35s ease-out}@keyframes hatchCardIn{from{transform:translateY(18px) scale(.96);opacity:.5}to{transform:translateY(0) scale(1);opacity:1}}`;
 document.head.appendChild(hatchStyle);
@@ -619,23 +1187,48 @@ updateUI();
 // Kitchen crafting, individual fruit picking, and multi-stage farm expansion.
 (function(){
  const kitchenRecipes=[
-  {name:'Фруктовый салат',emoji:'🥗',need:{'Клубника':2,'Малина':2,'Черника':1},desc:'+25 HP и +1.5 энергии питомцу'},
+  {name:'Фруктовый салат',emoji:'🥗',need:{'Клубника':2,'Малина':2,'Черника':1},desc:'+25 HP игроку'},
   {name:'Тропический смузи',emoji:'🥤',need:{'Манго':1,'Кокос':1,'Ананас':1},desc:'+35 HP игроку'},
   {name:'Арбузная тарелка',emoji:'🍉',need:{'Арбуз':1,'Дыня':1},desc:'+20 HP игроку'},
-  {name:'Сладкий пирог',emoji:'🥧',need:{'Виноград':2,'Абрикос':2,'Сахарный тростник':1},desc:'+50 HP игроку'}
+   {name:'Сладкий пирог',emoji:'🥧',need:{'Виноград':2,'Абрикос':2,'Сахарный тростник':1},desc:'+50 HP игроку'},
+   {name:'Овощной суп',emoji:'🍲',need:{'Морковь':2,'Томат':2,'Кабачок':1},desc:'+30 HP игроку'},
+   {name:'Ягодный пирог',emoji:'🥧',need:{'Клубника':2,'Малина':2,'Черника':1},desc:'+40 HP игроку'},
+   {name:'Цитрусовый сок',emoji:'🍹',need:{'Апельсин':2,'Лимон':1,'Манго':1},desc:'+35 HP игроку'},
+   {name:'Тыквенный пирог',emoji:'🎃',need:{'Тыква':2,'Сахарный тростник':2,'Абрикос':1},desc:'+45 HP игроку'},
+   {name:'Острое рагу',emoji:'🍛',need:{'Томат':2,'Перец':2,'Кабачок':1},desc:'+50 HP игроку'}
  ];
- const oldOpen=window.openService;
- window.openService=function(type){if(type!=='kitchen'){return oldOpen(type)}
-  const cards=kitchenRecipes.map((r,i)=>`<div class="shop-item"><span class="pic">${r.emoji}</span><b>${r.name}</b><p>${Object.entries(r.need).map(([k,v])=>k+' ×'+v+' (есть '+(inventory[k]||0)+')').join('<br>')}</p><p class="small">${r.desc}</p><button onclick="cookDish(${i})">Приготовить</button></div>`).join('');
+ const oldOpenKitchen=openService;
+ openService=function(type){if(type!=='kitchen'){return oldOpenKitchen(type)}
+  const cards=kitchenRecipes.map((r,i)=>{
+   const owned=inventory[r.name]||0;
+   const unlocked=window.isKitchenRecipeUnlockedV1&&window.isKitchenRecipeUnlockedV1(r.name);
+   const action=unlocked?`<button onclick="cookDish(${i})">Приготовить</button>${owned?`<button onclick="eatDish('${r.name}')">Использовать ×${owned}</button>`:''}`:'<p>🔒 Рецепт закрыт — открой его в заданиях.</p><button onclick="openPetQuestsV30()">Открыть задания</button>';
+   return `<div class="shop-item"><span class="pic">${r.emoji}</span><b>${r.name}</b><p>${Object.entries(r.need).map(([k,v])=>k+' ×'+v+' (есть '+(inventory[k]||0)+')').join('<br>')}</p><p class="small">${r.desc}</p>${action}</div>`;
+  }).join('');
   modal('🍳 Кухня — готовка блюд',`<p>Собирай урожай и используй фрукты для рецептов.</p><div class="shop-grid">${cards}</div>`);
  };
- window.cookDish=function(i){const r=kitchenRecipes[i];if(!r)return;for(const [k,v] of Object.entries(r.need)){if((inventory[k]||0)<v){say('Не хватает: '+k);return;}}for(const [k,v] of Object.entries(r.need))inventory[k]-=v;inventory[r.name]=(inventory[r.name]||0)+1;updateUI();window.openService('kitchen');say('Приготовлено: '+r.name+'!');};
- window.eatDish=function(name){if((inventory[name]||0)<1){say('Этого блюда нет в рюкзаке');return;}const effects={'Фруктовый салат':25,'Тропический смузи':35,'Арбузная тарелка':20,'Сладкий пирог':50};inventory[name]--;playerHP=Math.min(100,playerHP+(effects[name]||20));updateUI();say(name+': восстановлено здоровье!');};
- const baseUpdate=window.updateUI;window.updateUI=function(){baseUpdate();const bag=document.getElementById('bagPanel');if(!bag)return;for(const name of ['Фруктовый салат','Тропический смузи','Арбузная тарелка','Сладкий пирог'])if((inventory[name]||0)>0)bag.insertAdjacentHTML('beforeend',`<button onclick="eatDish('${name}')">🍽️ Съесть ${name} ×${inventory[name]}</button>`);};
+ window.openService=openService;
+ window.cookDish=function(i){const r=kitchenRecipes[i];if(!r)return;if(!window.isKitchenRecipeUnlockedV1||!window.isKitchenRecipeUnlockedV1(r.name)){say('Этот рецепт закрыт. Открой его в заданиях.');return;}for(const [k,v] of Object.entries(r.need)){if((inventory[k]||0)<v){say('Не хватает: '+k);return;}}for(const [k,v] of Object.entries(r.need))inventory[k]-=v;inventory[r.name]=(inventory[r.name]||0)+1;updateUI();window.openService('kitchen');say('Приготовлено: '+r.name+'!');};
+ window.eatDish=function(name){
+  if((inventory[name]||0)<1){say('Этого блюда нет в рюкзаке');return;}
+  if(name==='Фруктовый салат'){
+   const active=petRoster.find(p=>p.name===activePetName&&equippedPetIds.has(p.uid));
+   if(!active){say('Сначала выбери питомца');return;}
+   inventory[name]--;const max=active.hpMax||Math.max(14,Number(active.hp)||14);
+   petHP=Math.min(max,petHP+25);petEnergy=Math.min(5,petEnergy+1.5);active.hp=petHP;active.hpMax=max;active.energy=petEnergy;
+   say('Фруктовый салат восстановил питомцу здоровье и энергию!');
+  }else{
+   const effects={'Тропический смузи':35,'Арбузная тарелка':20,'Сладкий пирог':50};
+   if(!effects[name]){say('Неизвестный рецепт');return;}
+   inventory[name]--;playerHP=Math.min(100,playerHP+effects[name]);say(name+': восстановлено '+effects[name]+' здоровья!');
+  }
+  updateUI();
+ };
+ const baseUpdate=window.updateUI;window.updateUI=function(){baseUpdate();const bag=document.getElementById('bagPanel');if(!bag)return;for(const name of ['Фруктовый салат','Тропический смузи','Арбузная тарелка','Сладкий пирог','Овощной суп','Ягодный пирог','Цитрусовый сок','Тыквенный пирог','Острое рагу'])if((inventory[name]||0)>0)bag.insertAdjacentHTML('beforeend',`<button onclick="eatDish('${name}')">🍽️ Съесть ${name} ×${inventory[name]}</button>`);};
  // A dedicated kitchen stall and cook NPC in the service square.
  if(typeof stall==='function'&&typeof makeNPC==='function'){
-  services.push(stall(35,57,mat(0x9a5a35),mat(0xf0b64d),'КУХНЯ','kitchen'));
-  makeNPC(35,53,0xb96c42,'kitchen');
+  services.push(stall(47,57,mat(0x9a5a35),mat(0xf0b64d),'КУХНЯ','kitchen'));
+  makeNPC(47,53,0xb96c42,'kitchen');
  }
  // Fruit pickup is integrated into the original findTarget() closure below.
  // Farm expansion levels are initialized in the main game scope.
@@ -701,7 +1294,37 @@ const __finalUI=window.updateUI;window.updateUI=function(){if(__finalUI)__finalU
 
 
  // Selected-item use: food is only consumed when it is actually held in the hotbar/backpack.
- window.feedPet=function(){const active=petRoster.find(p=>equippedPetIds.has(p.uid)&&p.name===activePetName)||petRoster.find(p=>equippedPetIds.has(p.uid));if(!active){say('Сначала экипируй питомца');return;}const held=selected||'';if(held==='Редкая вкусняшка'){if((inventory[held]||0)<1){say('Возьми редкую вкусняшку в руку');return;}inventory[held]--;const max=active.hpMax||active.hp||14;active.hp=Math.min(max,(active.hp||max)+5);active.energy=Math.min(5,(active.energy??5)+2);petHP=active.hp;petEnergy=active.energy;updateUI();say(active.name+' получил редкое угощение!');return;}const base=held.split(' · ')[0],allowed=fruitByPet[active.emoji]||['Яблоко','Морковь','Клубника'];if(!allowed.includes(base)){say('Возьми подходящий фрукт в руку. Подходят: '+allowed.join(', '));return;}if((inventory[held]||0)<1){say('Этого предмета нет в рюкзаке');return;}inventory[held]--;const max=active.hpMax||active.hp||14;active.hp=Math.min(max,(active.hp||max)+2);active.energy=Math.min(5,(active.energy??5)+1.5);if(active.name===activePetName){petHP=active.hp;petEnergy=active.energy;}updateUI();say(active.name+' съел '+base+' и восстановил здоровье!');};
+   window.feedPet=function(){
+    const active=petRoster.find(p=>equippedPetIds.has(p.uid)&&p.name===activePetName)||petRoster.find(p=>equippedPetIds.has(p.uid));
+    if(!active){say('Сначала экипируй питомца');return;}
+    const held=selected||'';
+    const base=held.split(' · ')[0],allowed=fruitByPet[active.emoji]||['Яблоко','Морковь','Клубника'];
+    if(!allowed.includes(base)){say('Возьми подходящий фрукт в руку. Подходят: '+allowed.join(', '));return;}
+    if((inventory[held]||0)<1){say('Этого предмета нет в рюкзаке');return;}
+    const fruitMutation=fruitMutationPool.find(q=>held.endsWith(' · '+q[0]));
+    inventory[held]--;
+    const max=active.hpMax||active.hp||14;
+    active.hp=Math.min(max,(active.hp||max)+(fruitMutation?3:2));
+    active.energy=Math.min(5,(active.energy??5)+(fruitMutation?2.5:1.5));
+    petHP=active.hp;petEnergy=active.energy;
+    let message=active.name+' съел '+base+' и восстановил здоровье!';
+    if(fruitMutation&&Math.random()<.12){
+      active.mutations=Array.isArray(active.mutations)?active.mutations:[];
+      if(!active.mutations.includes(fruitMutation[0]))active.mutations.push(fruitMutation[0]);
+      active.mutation=fruitMutation[0];
+      if(!active.ability&&Math.random()<.5){
+        active.ability='Плодовый заряд · +12% урона';
+        activePetAbility=active.ability;
+        message+=' Новая способность: '+active.ability+'!';
+      }else{
+        active.xp=(Number(active.xp)||0)+25;
+        active.damage=Math.round(((Number(active.damage)||1)+.2)*10)/10;
+        petDamage=active.damage;
+        message+=' Мутация усилила питомца: +25 XP и +0.2 урона!';
+      }
+    }
+    updateUI();say(message);
+  };
  // Pet healing kit must be selected first, then the player presses the explicit heal button.
  window.buyPetMedkit=function(){const price=12000;if(coins<price){say('Нужно 12000 монет');return;}coins-=price;inventory['Аптечка питомца']=(inventory['Аптечка питомца']||0)+1;updateUI();say('Аптечка питомца добавлена в рюкзак. Возьми её в руку.');};
  window.usePetMedkit=function(){if(selected!=='Аптечка питомца'){say('Сначала возьми аптечку питомца в руку');return;}if((inventory[selected]||0)<1){say('В рюкзаке нет аптечек питомца');return;}const active=petRoster.find(p=>equippedPetIds.has(p.uid)&&p.name===activePetName)||petRoster.find(p=>equippedPetIds.has(p.uid));if(!active){say('Сначала экипируй питомца');return;}const max=active.hpMax||active.maxHp||active.hp||14;if((active.hp||max)>=max){say('У питомца уже полное здоровье');return;}inventory[selected]--;active.hp=Math.min(max,(active.hp||max)+Math.max(5,Math.ceil(max*.45)));if(active.name===activePetName)petHP=active.hp;updateUI();say('💚 '+active.name+' вылечен!');};
@@ -716,13 +1339,13 @@ const __finalUI=window.updateUI;window.updateUI=function(){if(__finalUI)__finalU
  // === v14: character polish, reserved bed lawn, manual pet rest and higher seed prices ===
  // A dedicated green placement lawn inside the home farm; no crops are planted here.
  const homeFarmV14=farms[0];
- const bedZoneV14=new THREE.Mesh(new THREE.PlaneGeometry(7.2,5.2),new THREE.MeshStandardMaterial({color:0x54b95c,roughness:.92}));
+ const bedZoneV14=new THREE.Mesh(new THREE.PlaneGeometry(10.4,7.0),new THREE.MeshStandardMaterial({color:0x54b95c,roughness:.92}));
  bedZoneV14.rotation.x=-Math.PI/2;bedZoneV14.position.set(homeFarmV14.x-6.2,.505,homeFarmV14.z+3.1);bedZoneV14.userData={isBedZone:true};scene.add(bedZoneV14);
- const bedZoneBorderV14=new THREE.Mesh(new THREE.RingGeometry(3.1,3.55,4),new THREE.MeshStandardMaterial({color:0xc9f08b,side:THREE.DoubleSide}));bedZoneBorderV14.rotation.x=-Math.PI/2;bedZoneBorderV14.rotation.z=Math.PI/4;bedZoneBorderV14.position.copy(bedZoneV14.position);bedZoneBorderV14.position.y=.515;scene.add(bedZoneBorderV14);
+ const bedZoneBorderV14=new THREE.Mesh(new THREE.RingGeometry(4.65,5.0,4),new THREE.MeshStandardMaterial({color:0xc9f08b,side:THREE.DoubleSide}));bedZoneBorderV14.rotation.x=-Math.PI/2;bedZoneBorderV14.rotation.z=Math.PI/4;bedZoneBorderV14.position.copy(bedZoneV14.position);bedZoneBorderV14.position.y=.515;scene.add(bedZoneBorderV14);
  const bedSignV14=label('МЕСТО ДЛЯ ЛЕЖАНОК',homeFarmV14.x-6.2,homeFarmV14.z+7.0);
  // Replace the automatically spawned starter bed with the new reserved lawn.
  for(const oldBed of [...petBeds]){if(oldBed.userData.home){scene.remove(oldBed);petBeds.splice(petBeds.indexOf(oldBed),1)}}
- const insideBedZoneV14=(x,z)=>Math.abs(x-(homeFarmV14.x-6.2))<3.45&&Math.abs(z-(homeFarmV14.z+3.1))<2.45;
+ const insideBedZoneV14=(x,z)=>Math.abs(x-(homeFarmV14.x-6.2))<5.0&&Math.abs(z-(homeFarmV14.z+3.1))<3.3;
  // Buying a bed stores it; it is placed only by selecting it and tapping the green lawn.
  const buyBeforeBedV14=window.buy;window.buy=function(name,cost){if(name==='Кровать'){const price=Math.ceil(cost*1.5);if(coins<price){say('Нужно '+price+' монет');return}coins-=price;inventory['Кровать']=(inventory['Кровать']||0)+1;updateUI();say('Лежанка в рюкзаке. Выбери её и нажми на зелёное место фермы.');return}return buyBeforeBedV14(name,cost)};
  // Higher seed prices: x2 total compared with catalogue base prices.
@@ -733,7 +1356,7 @@ const __finalUI=window.updateUI;window.updateUI=function(){if(__finalUI)__finalU
  const findBeforeBedV14=window.findTarget;window.findTarget=function(){findBeforeBedV14();const bx=homeFarmV14.x-6.2,bz=homeFarmV14.z+3.1;const d=Math.hypot(player.position.x-bx,player.position.z-bz);if(selected==='Кровать'&&(inventory['Кровать']||0)>0&&d<7){currentTarget={hint:insideBedZoneV14(player.position.x,player.position.z)?'Поставить лежанку на зелёное место':'Подойди к зелёному месту фермы',act:()=>{if(!insideBedZoneV14(player.position.x,player.position.z)){say('Лежанку можно ставить только на зелёное место');return}const px=bx+(petBeds.length%2)*1.25-.55,pz=bz+Math.floor(petBeds.length/2)*.85-.35;if(petBeds.length>=4){say('На зелёном месте помещается максимум 4 лежанки');return}const bed=new THREE.Group();const base=new THREE.Mesh(new THREE.BoxGeometry(1.85,.22,1.25),mat(0x8c65c4));base.position.y=.22;base.castShadow=true;bed.add(base);const pillow=new THREE.Mesh(new THREE.BoxGeometry(.62,.18,.72),mat(0xe9d9ff));pillow.position.set(0,.42,-.22);bed.add(pillow);const rim=new THREE.Mesh(new THREE.BoxGeometry(1.95,.28,.12),mat(0x68479b));rim.position.set(0,.38,-.58);bed.add(rim);bed.position.set(px,.5,pz);bed.userData={type:'bed',home:false};scene.add(bed);petBeds.push(bed);inventory['Кровать']--;selected=inventory['Кровать']>0?'Кровать':Object.keys(inventory).find(k=>inventory[k]>0)||'';updateUI();say('Лежанка установлена! Возьми питомца на руки и нажми на лежанку.')}};return}
  let nearest=null,nd=4.2;for(const b of petBeds){const q=player.position.distanceTo(b.position);if(q<nd){nearest=b;nd=q}}if(nearest){currentTarget={o:nearest,hint:petCarried?'Положить питомца на лежанку':'Лежанка · восстановление HP и энергии',act:()=>{if(!petCarried){say('Сначала возьми питомца на руки в рюкзаке');return}petCarried=false;petEquipped=true;pet.visible=true;petResting=true;pet.userData.restBed=nearest;pet.position.set(nearest.position.x,0,nearest.position.z+.9);pet.rotation.x=-Math.PI/2;pet.userData.attackTimer=0;say(activePetName+' отдыхает на лежанке: HP и энергия постепенно восстанавливаются.')}};return}};
  // Rest at the exact bed the player chose, not a random/default bed.
- const restTimerV14=setInterval(()=>{if(!petResting)return;const active=petRoster.find(p=>p.uid&&equippedPetIds.has(p.uid)&&p.name===activePetName)||petRoster.find(p=>p.name===activePetName);if(!active)return;const max=active.hpMax||active.hp||14;petHP=Math.min(max,petHP+.09);petEnergy=Math.min(5,petEnergy+.035);active.hp=petHP;active.energy=petEnergy;if(petHP>=max&&petEnergy>=4.95){petResting=false;pet.rotation.x=0;pet.userData.restBed=null;say(active.name+' полностью отдохнул!')}},1000);
+ window.__restTimerV14=setInterval(()=>{if(!petResting)return;const active=petRoster.find(p=>p.uid&&equippedPetIds.has(p.uid)&&p.name===activePetName)||petRoster.find(p=>p.name===activePetName);if(!active)return;const max=active.hpMax||active.hp||14;petHP=Math.min(max,petHP+.5);petEnergy=Math.min(5,petEnergy+.25);active.hp=petHP;active.energy=petEnergy;if(petHP>=max&&petEnergy>=4.95){petResting=false;pet.rotation.x=0;pet.userData.restBed=null;say(active.name+' полностью отдохнул!')}},1000);
  // Improve the base companion silhouette with layered muzzle, eye highlights, paws and collar details.
  const detailMatV14=(c,rough=.7)=>new THREE.MeshStandardMaterial({color:c,roughness:rough});
  const addSphereV14=(parent,x,y,z,sx,sy,sz,color)=>{const m=new THREE.Mesh(new THREE.SphereGeometry(1,18,14),detailMatV14(color));m.position.set(x,y,z);m.scale.set(sx,sy,sz);m.castShadow=true;parent.add(m);return m};
@@ -845,7 +1468,7 @@ const __finalUI=window.updateUI;window.updateUI=function(){if(__finalUI)__finalU
 (function(){
   // Only the home plot belongs to this player. Other plots remain scenery/other players' plots.
   farms.forEach((f,i)=>{
-    f.ownerId = i===0 ? 'player' : 'other';
+    f.ownerId = f.world==='garden' ? (f===gardenFarms[0]?'player':'other') : (i===0?'player':'other');
     if(i>0){
       scene.traverse(o=>{
         if(o.userData && o.userData.type==='farmExpand' && o.userData.farm===f){
@@ -924,7 +1547,7 @@ const __finalUI=window.updateUI;window.updateUI=function(){if(__finalUI)__finalU
       cropFocusTagV17.visible=false;
     }
     // Never allow an expansion sign on somebody else's farm to become an action target.
-    if(currentTarget && currentTarget.o && currentTarget.o.userData.type==='farmExpand' && currentTarget.o.userData.farm!==farms[0]){
+    if(currentTarget && currentTarget.o && currentTarget.o.userData.type==='farmExpand' && currentTarget.o.userData.farm.ownerId==='other'){
       currentTarget=null;
     }
     return currentTarget;
@@ -1068,9 +1691,58 @@ const __finalUI=window.updateUI;window.updateUI=function(){if(__finalUI)__finalU
     const tail=sphere(e==='🦊'?0xe6e1d9:fur,[0,.53,-.82],e==='🦊'?[.19,.2,.43]:[.12,.13,.4]);tail.rotation.x=-.45;tailParts.push(tail);
     if(e==='🦊')sphere(cream,[0,.48,-1.15],[.14,.15,.16]);
    }
-   // Decorative collar and badge add a crafted, collectible finish.
-   const collar=animalPart(g,new THREE.TorusGeometry(.24,.035,8,24),0x55c5d0,[0,.69,.22],[1,1,.8],[Math.PI/2,0,0]);
-   animalPart(g,new THREE.SphereGeometry(.065,12,10),0xffd45c,[0,.61,.48],[1,1,.65]);
+   if(/свин|порос/.test(n)||e==='🐷'||e==='🐖'||e==='🐽'){
+    sphere(0xf0a4ad,[0,.76,.69],[.2,.15,.12]);
+    for(const side of [-1,1]){sphere(0x63353b,[side*.07,.76,.785],[.025,.035,.02]);animalPart(g,new THREE.ConeGeometry(.1,.24,8),fur,[side*.23,1.22,.16],[1,1,.8],[0,0,side*.35]);}
+   }
+   if(/хомяк|крыса|мыш/.test(n)||e==='🐹'||e==='🐀'||e==='🐭'){
+    for(const side of [-1,1]){
+     sphere(0xd58c88,[side*.26,1.19,.18],[.16,.19,.09]);
+     animalPart(g,new THREE.CylinderGeometry(.008,.008,.23,5),cream,[side*.3,.77,.71],[1,1,1],[0,0,side*.65]);
+    }
+   }
+   if(/жираф/.test(n)||e==='🦒'){
+    for(const side of [-1,1])animalPart(g,new THREE.CylinderGeometry(.035,.05,.22,7),0xd6a164,[side*.16,1.38,.04],[1,1,1]);
+    for(const spot of [[-.27,.48,.42],[.25,.62,.42],[-.2,.82,.39],[.23,.96,.35]])sphere(0x9a633a,spot,[.08,.1,.045]);
+   }
+   if(/динозавр|ти-рекс/.test(n)||e==='🦖')for(let spike=0;spike<6;spike++)animalPart(g,new THREE.ConeGeometry(.08,.2,7),0x6a873e,[-.3+spike*.12,.91,-.25-spike*.11],[1,1,1],[Math.PI/2,0,0]);
+   if(/носорог/.test(n)||e==='🦏')animalPart(g,new THREE.ConeGeometry(.1,.4,9),0xd8d0bb,[0,1.05,.65],[1,1,.8],[Math.PI/2,0,0]);
+   if(/енот/.test(n)||e==='🦝'){
+    for(const side of [-1,1])sphere(0x36333a,[side*.15,1.02,.61],[.14,.09,.04]);
+    for(let stripe=0;stripe<4;stripe++)sphere(stripe%2?0xf0eee8:0x474047,[0,.52,-.72-stripe*.11],[.13,.09,.08]);
+   }
+   if(/верблюд/.test(n)||e==='🐪')for(const hump of [-.25,.25])sphere(0x9c704b,[hump,.88,-.25],[.24,.3,.28]);
+   if(/лама/.test(n)||e==='🦙')for(let tuft=0;tuft<5;tuft++)sphere(0xe4d6bd,[-.28+tuft*.14,1.15+Math.sin(tuft)*.04,.2],[.13,.14,.13]);
+   if(/петух/.test(n)||e==='🐓'){
+    for(let comb=0;comb<3;comb++)sphere(0xc7443b,[-.08+comb*.08,1.32,.37],[.07,.12,.07]);
+    for(const side of [-1,1])animalPart(g,new THREE.ConeGeometry(.08,.28,7),0xe6b84f,[side*.2,.04,.48],[1,1,1],[Math.PI/2,0,side*.22]);
+   }
+   if(/летучая мышь/.test(n)||e==='🦇')for(const side of [-1,1]){
+    const wing=animalPart(g,new THREE.ConeGeometry(.36,.72,4),0x47405c,[side*.48,.78,-.04],[1,.85,.25],[0,0,side*.75]);wings.push(wing);
+   }
+   if(/ведьм/.test(n)||e==='🧙'){
+    animalPart(g,new THREE.CylinderGeometry(.36,.36,.06,14),0x392946,[0,1.32,.2]);
+    animalPart(g,new THREE.ConeGeometry(.25,.55,12),0x392946,[0,1.6,.2]);
+   }
+   if(/дельфин|щук/.test(n))animalPart(g,new THREE.ConeGeometry(.16,.42,8),0x70b9ce,[0,.84,-.73],[1,1,1],[Math.PI/2,0,0]);
+   if(/кислот|токсич/.test(n)||e==='☣️'){
+    sphere(0x8fe24c,[0,1.3,-.03],[.22,.08,.08]);
+    for(const side of [-1,1])sphere(0x9be85a,[side*.18,.82,.51],[.065,.08,.04]);
+   }
+   // A per-species accent set makes pets with shared emoji silhouettes easy to distinguish.
+   let lookHash=0;for(let i=0;i<(p.name||'').length;i++)lookHash=(lookHash*31+p.name.charCodeAt(i))>>>0;
+   const lookAccents=[0x55c5d0,0xffd45c,0xf079c7,0x88d875,0x8ca8ff,0xff8f58,0xb88cff];
+   const accent=lookAccents[lookHash%lookAccents.length],markCount=2+lookHash%3;
+   animalPart(g,new THREE.TorusGeometry(.24,.045,8,24),accent,[0,.69,.22],[1,1,.8],[Math.PI/2,0,0]);
+   animalPart(g,new THREE.SphereGeometry(.075,12,10),lookAccents[(lookHash+3)%lookAccents.length],[0,.61,.48],[1,1,.65]);
+   for(let mark=0;mark<markCount;mark++){
+    const side=mark%2===0?-1:1,offset=Math.floor(mark/2);
+    animalPart(g,new THREE.SphereGeometry(.055,8,6),accent,[side*(.43+offset*.04),.47+offset*.13,.43-offset*.04],[1.2,.72,.48]);
+   }
+   if(['Эпический','Легендарный','Мифический','Космический','Токсический'].includes(p.rarity)){
+    const halo=animalPart(g,new THREE.TorusGeometry(.23,.026,7,18),lookAccents[(lookHash+5)%lookAccents.length],[0,1.52,0],[1,.72,1]);
+    halo.rotation.x=Math.PI/2;
+   }
    g.scale.setScalar(isSecond?.83:1);root.add(g);root.userData.v26AnimalModel=g;
    const rec={root,g,legs,wings,ears,tailParts,phase:Math.random()*6.28,second:isSecond};animalModels.push(rec);return rec;
   }
@@ -1122,7 +1794,7 @@ bossUpdate=function(dt,now){
   if(!active)return;
   // Ensure the pet continues its attack cycle even after opening shops, inventory or other panels.
   for(const b of bosses){
-    if(!b.parent||((player.position.y<-3)!==!!b.userData.mineBoss))continue;
+    if(!b.parent||!bossWorldMatches(b))continue;
     const d=Math.hypot(player.position.x-b.position.x,player.position.z-b.position.z);
     if(d<17 && (b.userData.attackCooldown||0)<=0){
       const power=window.getTeamPower();
@@ -1158,7 +1830,7 @@ let activeWeatherVisual='';
 let lastWeatherIndex=-1;
 function clearWeatherV29(){
   activeWeatherUntil=0;activeWeatherVisual='';
-  activeWeatherBonus={mutation:0,growth:1,stone:0,big:0,roots:0,cosmic:0,fruit:0,fruitSize:1,energy:1};
+  activeWeatherBonus={mutation:0,growth:1,stone:0,big:0,roots:0,cosmic:0,fruit:0,fruitSize:1,energy:1,fruitMutationIndex:-1,fruitMutationChance:0};
   weatherFX.visible=false;
   const w=document.getElementById('weather');if(w)w.textContent='☀️ Солнечно';
 }
@@ -1167,16 +1839,16 @@ function startWeatherV29(){
   if(weatherEvents.length>1&&idx===lastWeatherIndex)idx=(idx+1)%weatherEvents.length;
   lastWeatherIndex=idx;
   const e=weatherEvents[idx];
-  activeWeatherBonus={mutation:e.mutation||0,growth:e.growth||1,stone:e.stone||0,big:e.big||0,roots:e.roots||0,cosmic:e.cosmic||0,fruit:e.fruit||0,fruitSize:e.fruitSize||1,energy:e.energy||1};
+  activeWeatherBonus={mutation:e.mutation||0,growth:e.growth||1,stone:e.stone||0,big:e.big||0,roots:e.roots||0,cosmic:e.cosmic||0,fruit:e.fruit||0,fruitSize:e.fruitSize||1,energy:e.energy||1,fruitMutationIndex:e.fruitMutationIndex??-1,fruitMutationChance:e.fruitMutationChance||0};
   activeWeatherUntil=Date.now()+90000;
-  activeWeatherVisual=e.name.includes('Дождь')?'rain':(e.name.includes('Метеорит')?'meteor':'');
+  activeWeatherVisual=e.name.includes('Метеорит')?'meteor':(e.name.includes('Дождь')?'rain':'');
   weatherFX.visible=!!activeWeatherVisual;
   weatherFXMat.color.setHex(activeWeatherVisual==='rain'?0xb8e5ff:0xffc56b);
   const w=document.getElementById('weather');if(w)w.textContent=e.name+' · 90с';
-  say('Погода изменилась: '+e.name+' — '+e.desc);
+  say('Погода изменилась: '+e.name+' — '+e.desc+(e.fruitMutationIndex>=0?' · повышен шанс мутации плодов при сборе':''),8000);
 }
-setTimeout(startWeatherV29,35000);
-setInterval(startWeatherV29,180000);
+setTimeout(startWeatherV29,60000);
+setInterval(startWeatherV29,420000);
 setInterval(()=>{if(activeWeatherUntil&&Date.now()>=activeWeatherUntil)clearWeatherV29();},1000);
 function weatherFXTickV29(){
   if(activeWeatherVisual&&Date.now()<activeWeatherUntil){
@@ -1291,15 +1963,14 @@ const bossUpdateBeforeV30=bossUpdate;bossUpdate=function(dt,now){const before=co
 window.buyDiamondItem=function(kind){
  const active=petRoster.find(p=>p.name===activePetName&&(!equippedPetIds||equippedPetIds.has(p.uid)))||petRoster.find(p=>p.name===activePetName);
  const items={
-  petUpgrade:{cost:10,run:()=>{if(!active){say('Сначала выбери питомца');return false;}active.damage=Math.round(((Number(active.damage)||1)+1.5)*10)/10;active.hpMax=Math.round(((Number(active.hpMax)||Number(active.hp)||14)+.5)*10)/10;active.hp=Math.min(active.hpMax,Math.round(((Number(active.hp)||active.hpMax)+.5)*10)/10);if(active.name===activePetName){petDamage=active.damage;petHP=active.hp;}say(active.name+' усилен: +1.5 урона и +0.5 максимального HP навсегда!');return true;}},
+  petUpgrade:{cost:10,run:()=>{if(!active){say('Сначала выбери питомца');return false;}active.damage=Math.round(((Number(active.damage)||1)+2)*10)/10;if(active.name===activePetName)petDamage=active.damage;say(active.name+' усилен: +2 урона навсегда!');return true;}},
   medkits:{cost:12,run:()=>{inventory['Аптечка']=(inventory['Аптечка']||0)+3;say('Куплено 3 аптечки');return true;}},
   fertilizer:{cost:10,run:()=>{inventory['Удобрение']=(inventory['Удобрение']||0)+5;say('Куплено 5 удобрений');return true;}},
   luck:{cost:18,run:()=>{window.eggLuckUntil=Date.now()+600000;say('Талисман удачи активен 10 минут: шанс редких яиц повышен');return true;}},
-  rareSnack:{cost:20,run:()=>{inventory['Редкая вкусняшка']=(inventory['Редкая вкусняшка']||0)+1;say('Куплена редкая вкусняшка!');return true;}}
  };
  const item=items[kind];if(!item)return;if(diamonds<item.cost){say('Не хватает алмазов');return;}if(item.run()===false)return;diamonds-=item.cost;updateUI();openDiamondShopV30();
 };
-window.openDiamondShopV30=()=>{const active=petRoster.find(p=>p.name===activePetName&&(!equippedPetIds||equippedPetIds.has(p.uid)))||petRoster.find(p=>p.name===activePetName);modal('💎 Алмазный магазин',`<p>Твои алмазы: <b>💎 ${diamonds}</b></p><p>Улучшение питомца применяется к выбранному питомцу: <b>${active?active.name:'никто не выбран'}</b>.</p><div class="shop-grid"><div class="shop-item"><span class="pic">⚔️</span><b>Улучшение питомца</b><p>Навсегда +1.5 урона и +0.5 максимального HP выбранному питомцу.</p><button onclick="buyDiamondItem('petUpgrade')">10 алмазов</button></div><div class="shop-item"><span class="pic">🧰</span><b>Набор аптечек</b><p>3 боевые аптечки</p><button onclick="buyDiamondItem('medkits')">12 алмазов</button></div><div class="shop-item"><span class="pic">🧪</span><b>Удобрения</b><p>5 удобрений для фермы</p><button onclick="buyDiamondItem('fertilizer')">10 алмазов</button></div><div class="shop-item"><span class="pic">🍀</span><b>Талисман удачи</b><p>10 минут повышенного шанса редких яиц</p><button onclick="buyDiamondItem('luck')">18 алмазов</button></div><div class="shop-item"><span class="pic">🍬</span><b>Редкая вкусняшка</b><p>Помогает спасти питомца</p><button onclick="buyDiamondItem('rareSnack')">20 алмазов</button></div></div><p class="small">Алмазы можно получить за недельные задания и серии ежедневных посещений. Рудные алмазы из шахты остаются отдельным ресурсом.</p>`);};
+window.openDiamondShopV30=()=>{const active=petRoster.find(p=>p.name===activePetName&&(!equippedPetIds||equippedPetIds.has(p.uid)))||petRoster.find(p=>p.name===activePetName);modal('💎 Алмазный магазин',`<p>Твои алмазы: <b>💎 ${diamonds}</b></p><p>Улучшение питомца применяется к выбранному питомцу: <b>${active?active.name:'никто не выбран'}</b>.</p><div class="shop-grid"><div class="shop-item"><span class="pic">⚔️</span><b>Улучшение питомца</b><p>Навсегда +2 урона выбранному питомцу.</p><button onclick="buyDiamondItem('petUpgrade')">10 алмазов</button></div><div class="shop-item"><span class="pic">🧰</span><b>Набор аптечек</b><p>3 боевые аптечки</p><button onclick="buyDiamondItem('medkits')">12 алмазов</button></div><div class="shop-item"><span class="pic">🧪</span><b>Удобрения</b><p>5 удобрений для фермы</p><button onclick="buyDiamondItem('fertilizer')">10 алмазов</button></div><div class="shop-item"><span class="pic">🍀</span><b>Талисман удачи</b><p>10 минут повышенного шанса редких яиц</p><button onclick="buyDiamondItem('luck')">18 алмазов</button></div><div class="shop-item"><span class="pic">🍬</span><b>Редкая вкусняшка</b><p>Помогает спасти питомца</p><button onclick="buyDiamondItem('rareSnack')">20 алмазов</button></div></div><p class="small">Алмазы можно получить за недельные задания и серии ежедневных посещений. Рудные алмазы из шахты остаются отдельным ресурсом.</p>`);};
 
 
 // v32: rotating adventures, fair progress tracking, secret challenge and weekly quest chain.
@@ -1341,8 +2012,2446 @@ bossUpdate=function(dt,now){const before=bosses.reduce((n,b)=>n+(b.parent?1:0),0
 let v32PetCount=Array.isArray(petRoster)?petRoster.length:0;
 setInterval(()=>{const n=Array.isArray(petRoster)?petRoster.length:v32PetCount;if(n>v32PetCount){const diff=n-v32PetCount;v30q.daily.hatch=(v30q.daily.hatch||0)+diff;v30q.lifetime.hatch=(v30q.lifetime.hatch||0)+diff;if((v30q.daily.hatch||0)>=1&&typeof equippedPetIds!=='undefined'&&equippedPetIds&&equippedPetIds.size>=2)v30q.daily.secretDone=true;petWorldDailyV30.save()}v32PetCount=n;},700);
 
+const playerProgressKey='petWorldProgressV1';let savedPlayerProgress={};try{savedPlayerProgress=JSON.parse(localStorage.getItem(playerProgressKey)||'{}')||{}}catch(e){console.warn('Player progress could not be loaded.',e)}
+let playerXP=Math.max(0,Number(savedPlayerProgress.xp)||0),playerLevel=Math.max(1,Math.floor(Number(savedPlayerProgress.level)||1)),playerXPForNext=250+(playerLevel-1)*150,lastPlayerProgressSave=0;
+const updateUIBeforeCombatStats=window.updateUI;
+window.updateUI=function(){
+  updateUIBeforeCombatStats();
+  const displayedPets=petRoster.filter(p=>equippedPetIds&&equippedPetIds.has(p.uid));
+  document.querySelectorAll('#petCards .pet-card').forEach((card,index)=>{
+    const p=displayedPets[index],stats=card.querySelector('.pet-stats');
+    if(!p||!stats)return;
+    const progression=document.createElement('span');
+    progression.style.cssText='display:block;color:#ffe08a';
+    progression.textContent='⭐ XP питомца: '+Math.floor(Number(p.xp)||0)+' · 🔋 '+Math.round(Math.max(0,Math.min(5,Number(p.energy??(p.name===activePetName?petEnergy:5))||0))/5*100)+'% энергии';
+    if(Array.isArray(p.mutations)&&p.mutations.length)progression.textContent+=' · 🧬 '+p.mutations.join(', ');
+    stats.appendChild(progression);
+  });
+  const active=petRoster.find(p=>p.name===activePetName&&equippedPetIds&&equippedPetIds.has(p.uid));
+  const canAttack=!!active&&petEquipped&&!petCarried&&pet.visible&&!petResting;
+  const hitDamage=canAttack?Math.max(0,Number(active.damage)||Number(petDamage)||0):0;
+  const powerEl=document.getElementById('powerValue');
+  const dpsEl=document.getElementById('dpsValue');
+  if(powerEl)powerEl.textContent=hitDamage.toFixed(1).replace(/\.0$/,'');
+  if(dpsEl)dpsEl.textContent=(hitDamage*(1+Math.min(.5,(playerLevel-1)*.025))*60/14).toFixed(1);
+};
+updateUI=window.updateUI;
+const bossUpdateBeforeXP=bossUpdate;
+bossUpdate=function(dt,now){
+  const hpBefore=bosses.map(b=>[b,Math.max(0,Number(b.userData.hp)||0)]);
+  const result=bossUpdateBeforeXP(dt,now);
+  let xpGained=0,levelsGained=0,diamondsGained=0;
+  for(const [boss,before] of hpBefore){
+    const after=Math.max(0,Number(boss.userData.hp)||0);
+    xpGained+=Math.max(0,before-after);
+  }
+  playerXP+=xpGained;
+  while(playerLevel<50&&playerXP>=playerXPForNext){
+    playerXP-=playerXPForNext;playerLevel++;levelsGained++;coins+=250;
+    if(playerLevel%5===0){diamonds++;diamondsGained++;}
+    playerXPForNext=250+(playerLevel-1)*150;
+  }
+  if(xpGained>0&&(levelsGained>0||Date.now()-lastPlayerProgressSave>3000)){
+    try{localStorage.setItem(playerProgressKey,JSON.stringify({level:playerLevel,xp:playerXP}));lastPlayerProgressSave=Date.now();}
+    catch(e){console.warn('Player progress could not be saved.',e);}
+  }
+  if(levelsGained){updateUI();say('Уровень '+playerLevel+'! +'+(levelsGained*250)+' монет'+(diamondsGained?' и '+diamondsGained+' алмаз(а)':''));}
+  const xpEl=document.getElementById('xpValue');
+  if(xpEl){xpEl.textContent='ур. '+playerLevel+' · '+Math.floor(playerXP)+'/'+playerXPForNext;xpEl.parentElement.title='XP даётся за урон боссам. Каждый уровень даёт +250 монет и +2.5% урона; каждый 5-й — алмаз.';}
+  window.playerLevel=playerLevel;
+  return result;
+};
 window.updateUI();
 
 }
 
+const remotePlayersV1 = new Map();
+function makeRemoteAvatarV1(id) {
+  let hash = 0;
+  for (let i = 0; i < id.length; i++) hash = (hash * 31 + id.charCodeAt(i)) >>> 0;
+  const shirtColor = new THREE.Color().setHSL((hash % 360) / 360, .62, .52);
+  const root = new THREE.Group();
+  const shirt = new THREE.MeshStandardMaterial({ color: shirtColor, roughness: .8 });
+  const skin = new THREE.MeshStandardMaterial({ color: 0xf0c7a2, roughness: .9 });
+  const pants = new THREE.MeshStandardMaterial({ color: 0x344c68, roughness: .9 });
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(.34, .42, .95, 10), shirt);
+  body.position.y = 1.05;
+  root.add(body);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(.31, 12, 10), skin);
+  head.position.y = 1.78;
+  root.add(head);
+  for (const side of [-1, 1]) {
+    const arm = new THREE.Mesh(new THREE.CylinderGeometry(.1, .12, .68, 8), shirt);
+    arm.position.set(side * .43, 1.08, 0);
+    arm.rotation.z = side * -.12;
+    root.add(arm);
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(.13, .15, .66, 8), pants);
+    leg.position.set(side * .18, .34, 0);
+    root.add(leg);
+  }
+  root.traverse(function (part) {
+    if (part.isMesh) {
+      part.castShadow = false;
+      part.receiveShadow = false;
+    }
+  });
+  scene.add(root);
+  const tag = label('Игрок', 0, 0);
+  tag.scale.set(3.2, .8, 1);
+  return { root: root, tag: tag, name: '', displayText: '', carriedEgg: null };
+}
+
+window.__petWorldNetApi = {
+  getState: function () {
+    return {
+      x: player.position.x,
+      y: player.position.y,
+      z: player.position.z,
+      yaw: player.rotation.y,
+      world: currentWorld,
+      power: window.getTeamPower ? window.getTeamPower() : petRoster.reduce(function (sum, record) {
+        return sum + (Number(record.damage) || 1) * 10 + Math.sqrt(Math.max(1, Number(record.hp) || 14)) * 2;
+      }, 0)
+    };
+  },
+  applySnapshot: function (players, myId) {
+    const seen = new Set();
+    for (const remote of players) {
+      if (!remote || !remote.id || remote.id === myId) continue;
+      const x = Number(remote.x), y = Number(remote.y), z = Number(remote.z), yaw = Number(remote.yaw);
+      if (![x, y, z, yaw].every(Number.isFinite)) continue;
+      seen.add(remote.id);
+      let avatar = remotePlayersV1.get(remote.id);
+      if (!avatar) {
+        avatar = makeRemoteAvatarV1(remote.id);
+        remotePlayersV1.set(remote.id, avatar);
+      }
+      if (avatar.name !== remote.name) {
+        avatar.name = String(remote.name || 'Игрок').slice(0, 18);
+      }
+      avatar.carriedEgg = remote.egg && remote.egg.id
+        ? { id: String(remote.egg.id), rarity: String(remote.egg.rarity || 'Обычный'), baseCost: Number(remote.egg.baseCost) || 800, ask: Number(remote.egg.ask) || 1000 }
+        : null;
+      const displayText = avatar.name + (avatar.carriedEgg ? '\n🥚 ' + Math.ceil(avatar.carriedEgg.ask) + ' 🪙' : '');
+      if (avatar.displayText !== displayText) {
+        avatar.displayText = displayText;
+        avatar.tag.userData.setText(displayText);
+      }
+      const sameWorld = (remote.world || 'surface') === currentWorld;
+      avatar.root.visible = sameWorld;
+      avatar.tag.visible = sameWorld;
+      avatar.root.position.set(x, y, z);
+      avatar.root.rotation.y = yaw;
+      avatar.tag.position.set(x, y + 2.8, z);
+    }
+    for (const [id, avatar] of remotePlayersV1) {
+      if (seen.has(id)) continue;
+      scene.remove(avatar.root);
+      scene.remove(avatar.tag);
+      avatar.root.traverse(function (part) {
+        if (!part.isMesh) return;
+        part.geometry.dispose();
+        if (Array.isArray(part.material)) part.material.forEach(function (material) { material.dispose(); });
+        else part.material.dispose();
+      });
+      avatar.tag.material.map.dispose();
+      avatar.tag.material.dispose();
+      remotePlayersV1.delete(id);
+    }
+  }
+};
+function sharedWorldRollV1(key){
+ let hash=(sharedWorldSeedV1||1)>>>0;
+ const value=String(key);
+ for(let i=0;i<value.length;i++)hash=Math.imul(hash^value.charCodeAt(i),16777619)>>>0;
+ hash=(Math.imul(hash^(hash>>>15),2246822519)>>>0);
+ return (hash>>>0)/4294967296;
+}
+function refreshBossLabelV1(boss){
+ const data=boss.userData,maxHp=Math.max(1,Number(data.maxHp)||100);
+ data.minPower=1;data.damagePerSecond=Math.max(1,Number(data.damagePerSecond)||Number(data.damage)||1);
+ data.damage=data.damagePerSecond;data.xpReward=Math.max(50,Math.round(maxHp*.15));
+ if(data.nameTag&&data.nameTag.userData.setText)data.nameTag.userData.setText(
+  (data.bossName||'БОСС')+'\n'+(data.rarity||'Босс')+' · HP '+Math.ceil(Number(data.hp)||0)+'/'+maxHp+
+  '\nУРОН '+(Number(data.damagePerSecond)||Number(data.damage)||1)+'/с · XP минимум '+data.xpReward+
+  '\n'+(data.abilityName||'Особая атака')
+ );
+}
+function grantBossXpV1(amount){
+ let gained=Math.max(0,Math.floor(Number(amount)||0));
+ if(!gained)return;
+ playerXP+=gained;
+ while(playerLevel<50&&playerXP>=playerXPForNext){
+  playerXP-=playerXPForNext;playerLevel++;coins+=250;
+  if(playerLevel%5===0)diamonds++;
+  playerXPForNext=250+(playerLevel-1)*150;
+ }
+ try{localStorage.setItem(playerProgressKey,JSON.stringify({level:playerLevel,xp:playerXP}));}
+ catch(error){console.warn('Boss XP progress could not be saved.',error);}
+}
+function setSharedEggLookV1(egg,index,cycle){
+ const weights=eggLooks.map(item=>item.name==='Редкий'?1/12:(item.weight/88)*(11/12));
+ const total=weights.reduce((sum,value)=>sum+value,0);
+ let roll=sharedWorldRollV1('egg:'+index+':'+cycle)*total,look=eggLooks[0];
+ for(let i=0;i<eggLooks.length;i++){roll-=weights[i];if(roll<=0){look=eggLooks[i];break;}}
+ if(egg.userData.sharedEggCycle===cycle&&egg.userData.rarity===look.name)return look;
+ egg.userData.sharedEggCycle=cycle;egg.userData.cost=look.cost;egg.userData.rarity=look.name;
+ if(egg.children&&egg.children[0]&&egg.children[0].material&&egg.children[0].material.color){
+  egg.children[0].material.color.setHex(look.color);
+  if(egg.children[2]&&egg.children[2].material&&egg.children[2].material.emissive)egg.children[2].material.emissive.setHex(look.color);
+ }
+ eggTag(egg,look);
+ return look;
+}
+window.__petWorldNetApi.online=false;
+window.__petWorldNetApi.getBossRegistry=function(){
+ return bosses.map(function(b,id){
+  return {id:id,name:b.userData.bossName,world:bossWorldOf(b),maxHp:Number(b.userData.maxHp)||1,
+   spawnChance:Number(b.userData.spawnChance)||1,coins:Number(b.userData.reward)||Math.max(160,Math.round(160+(Number(b.userData.maxHp)||100)*1.6)),
+   diamonds:typeof bossDiamondRewardV1==='function'?bossDiamondRewardV1(b):0,
+   crystals:1,essence:2,xp:Math.max(50,Math.round((Number(b.userData.maxHp)||100)*.15))};
+ });
+};
+window.__petWorldNetApi.applySharedWorld=function(state){
+ if(!state||typeof state!=='object')return;
+ const seed=Number(state.seed),epoch=Number(state.epoch);
+ if(Number.isFinite(seed)&&seed>0)sharedWorldSeedV1=seed>>>0;
+ if(Number.isFinite(epoch)&&epoch>0)sharedWorldEpochV1=epoch;
+ const records=Array.isArray(state.bosses)?state.bosses:[];
+ for(const record of records){
+  const id=Number(record.id),boss=bosses[id];
+  if(!boss)continue;
+  const active=record.active===true;
+  boss.userData.hp=Math.max(0,Number(record.hp)||0);
+  if(Number(record.maxHp)>0)boss.userData.maxHp=Number(record.maxHp);
+  refreshBossLabelV1(boss);
+  if(active){
+   const x=Number(record.x),y=Number(record.y),z=Number(record.z);
+   if(![x,y,z].every(Number.isFinite))continue;
+   boss.position.set(x,y,z);boss.userData.homeX=x;boss.userData.homeZ=z;
+   boss.userData.baseY=y;boss.visible=bossWorldOf(boss)===currentWorld;
+   if(!boss.parent)scene.add(boss);
+   if(boss.userData.nameTag){
+    boss.userData.nameTag.position.set(x,bossWorldOf(boss)==='mine'?-2.2:5,z-3);
+    boss.userData.nameTag.visible=boss.visible;
+    if(!boss.userData.nameTag.parent)scene.add(boss.userData.nameTag);
+   }
+   if(boss.userData.arena){
+    boss.userData.arena.position.set(x,-.1,z);boss.userData.arena.visible=boss.visible;
+    if(!boss.userData.arena.parent)scene.add(boss.userData.arena);
+   }
+   if(boss.userData.scenery){
+    boss.userData.scenery.position.set(x,bossWorldOf(boss)==='mine'?-7.7:0,z);
+    boss.userData.scenery.visible=boss.visible;
+   }
+  }else{
+   if(boss.parent)scene.remove(boss);
+   if(boss.userData.nameTag&&boss.userData.nameTag.parent)scene.remove(boss.userData.nameTag);
+   if(boss.userData.arena&&boss.userData.arena.parent)scene.remove(boss.userData.arena);
+   boss.visible=false;
+   if(boss.userData.scenery)boss.userData.scenery.visible=false;
+  }
+  if(boss.userData.hpBar&&boss.userData.hpBar.userData.fill){
+   const ratio=Math.max(0,Math.min(1,boss.userData.hp/Math.max(1,boss.userData.maxHp)));
+   boss.userData.hpBar.userData.fill.scale.x=ratio;
+   boss.userData.hpBar.userData.fill.position.x=-(1-ratio)*boss.userData.hpBar.userData.full/2;
+  }
+ }
+ if(sharedWorldSeedV1){
+  if(typeof refreshRareSeedStocksV1==='function')refreshRareSeedStocksV1();
+  if(typeof refreshPetBandageStockV1==='function')refreshPetBandageStockV1();
+ }
+};
+window.__petWorldNetApi.applyBossReward=function(reward){
+ if(!reward)return;
+ const defeated=bosses[Number(reward.bossId)];
+ if(defeated&&window.defeatedBosses)window.defeatedBosses.add(String(defeated.userData.bossName||'').toLowerCase());
+ const earnedCoins=Math.max(0,Math.floor(Number(reward.coins)||0));
+ const earnedDiamonds=Math.max(0,Math.floor(Number(reward.diamonds)||0));
+ const crystals=Math.max(0,Math.floor(Number(reward.crystals)||0));
+ const essence=Math.max(0,Math.floor(Number(reward.essence)||0));
+ coins+=earnedCoins;diamonds+=earnedDiamonds;
+ inventory['Кристалл босса']=(inventory['Кристалл босса']||0)+crystals;
+ inventory['Эссенция']=(inventory['Эссенция']||0)+essence;
+ grantBossXpV1(reward.xp);
+ if(typeof v30q!=='undefined'){
+  v30q.daily.boss=(v30q.daily.boss||0)+1;v30q.weekly.boss=(v30q.weekly.boss||0)+1;
+  petWorldDailyV30.save();
+ }
+ updateUI();
+ say('Твоя доля награды за босса: '+Math.round(Number(reward.damagePercent)||0)+'% · +'+earnedCoins+' монет · +'+earnedDiamonds+' 💎 · +'+Math.floor(Number(reward.xp)||0)+' XP');
+};
+window.setInterval(function(){
+ if(!sharedWorldSeedV1)return;
+ const cycleSeconds=31200,offsetSeconds=31200/8,elapsed=(Date.now()-sharedWorldEpochV1)/1000;
+ eggs.forEach(function(egg,index){setSharedEggLookV1(egg,index,Math.floor((elapsed+index*offsetSeconds)/cycleSeconds));});
+},500);
+
+const interactBeforeGardenV1 = interact;
+interact = function (object) {
+  const data = object && object.userData ? object.userData : {};
+  if (data.type === 'portal' && data.returnGarden) {
+    teleportMine('star');
+    return;
+  }
+  if (data.type === 'portal' && data.gate === 'garden' && !gardenWorldUnlocked) {
+    if ((inventory['Кристалл'] || 0) < 6) {
+      say('Нужно 6 кристаллов. Найди их на Звёздных островах.');
+      return;
+    }
+    inventory['Кристалл'] -= 6;
+    gardenWorldUnlocked = true;
+    gardenGateLabel.userData.setText('САД ОТКРЫТ\nВХОД БЕСПЛАТНЫЙ');
+    try {
+      localStorage.setItem('petWorldCloudGardenV1', 'true');
+    } catch (error) {
+      console.warn('Cloud garden progress could not be saved.', error);
+    }
+    window.updateUI();
+  }
+  if (data.type === 'ore' && data.kind === 'Радужный лепесток' && Number.isInteger(data.gardenPetalSlot)) {
+    const slot = data.gardenPetalSlot;
+    interactBeforeGardenV1(object);
+    window.setTimeout(function () { spawnGardenPetal(slot); }, 35000);
+    return;
+  }
+  interactBeforeGardenV1(object);
+};
+
+const openServiceBeforeGardenV1 = openService;
+openService = function (type) {
+  if (type !== 'garden') return openServiceBeforeGardenV1(type);
+  const petals = inventory['Радужный лепесток'] || 0;
+  modal('🌈 Облачный сад', '<p>Посади семена на грядках, собери цветы и помоги Садовому духу.</p><p>Лепестки: <b>' + petals + '/5</b></p><p class="small">За 5 лепестков: 650 монет и 1 алмаз. Цветы возвращаются через 35 секунд.</p><button onclick="claimGardenQuestV1()">Обменять 5 лепестков</button>');
+};
+window.openService = openService;
+window.claimGardenQuestV1 = function () {
+  const petals = inventory['Радужный лепесток'] || 0;
+  if (petals < 5) {
+    say('Собери ещё ' + (5 - petals) + ' радужных лепестков.');
+    return;
+  }
+  inventory['Радужный лепесток'] -= 5;
+  coins += 650;
+  diamonds++;
+  window.updateUI();
+  say('Обмен готов! +650 монет и +1 алмаз.');
+  openService('garden');
+};
+
+const teleportBeforeGardenV1 = teleportMine;
+function updateGardenVisibilityV1() {
+  gardenWorldGroup.visible = currentWorld === 'garden';
+  secondWorldGroup.visible = currentWorld === 'star';
+  for (const farm of gardenFarms) {
+    for (const part of farm.parts) part.visible = currentWorld === 'garden';
+  }
+  for (const crop of crops) {
+    const cropWorld = crop.farm && crop.farm.world ? crop.farm.world : 'surface';
+    const visible = currentWorld === cropWorld;
+    crop.mesh.visible = visible;
+    if (crop.tag) crop.tag.visible = visible;
+  }
+  for (const mob of islandMobs) {
+    mob.visible = mob.userData.starCreature ? currentWorld === 'star' : currentWorld === 'surface';
+  }
+  for (const chest of treasureChests) {
+    chest.visible = currentWorld === 'surface';
+    if (chest.userData.tag) chest.userData.tag.visible = currentWorld === 'surface';
+  }
+  for (const boss of bosses) {
+    const visible = bossWorldOf(boss) === currentWorld;
+    boss.visible = visible;
+    if (boss.userData.nameTag) boss.userData.nameTag.visible = visible;
+    if (boss.userData.arena) boss.userData.arena.visible = visible;
+  }
+}
+teleportMine = function (destination) {
+  if (destination === 'garden') {
+    currentWorld = 'garden';
+    player.position.set(gardenCenter.x, 0, gardenCenter.z);
+    verticalVelocity = 0;
+    onGround = true;
+    pet.position.set(gardenCenter.x + 1, 0, gardenCenter.z + 1);
+    if (!gardenWelcomeGiftGiven) {
+      inventory['Морковь семена'] = (inventory['Морковь семена'] || 0) + 3;
+      inventory['Клубника семена'] = (inventory['Клубника семена'] || 0) + 3;
+      selected = 'Морковь семена';
+      gardenWelcomeGiftGiven = true;
+      updateUI();
+      say('Добро пожаловать! Тебе подарены семена для первых грядок.');
+    } else {
+      say('Ты снова в Облачном саду. Вырасти урожай и собери лепестки!');
+    }
+  } else {
+    teleportBeforeGardenV1(destination);
+    verticalVelocity = 0;
+    onGround = true;
+  }
+  updateGardenVisibilityV1();
+  pet.position.set(player.position.x + 1, player.position.y, player.position.z + 1);
+};
+
+const findTargetBeforeGardenV1 = window.findTarget;
+window.findTarget = function () {
+  if (findTargetBeforeGardenV1) findTargetBeforeGardenV1();
+  if (currentTarget && currentTarget.o) {
+    const object = currentTarget.o;
+    let node = object;
+    let belongsToGarden = false;
+    let belongsToStar = false;
+    while (node) {
+      if (node === gardenWorldGroup) {
+        belongsToGarden = true;
+      }
+      if (node === secondWorldGroup) belongsToStar = true;
+      node = node.parent;
+    }
+    if (object.userData && object.userData.farm && object.userData.farm.world === 'garden') belongsToGarden = true;
+    if ((currentWorld !== 'garden' && belongsToGarden) || (currentWorld !== 'star' && belongsToStar)) currentTarget = null;
+    else if (object.userData && object.userData.type === 'portal' && object.userData.to === 'garden') {
+      currentTarget.hint = gardenWorldUnlocked ? 'Портал в Облачный сад' : 'Портал в Облачный сад · нужны 6 кристаллов';
+    } else if (object.userData && object.userData.returnGarden) {
+      currentTarget.hint = 'Вернуться на Звёздные острова';
+    }
+  }
+  if (currentWorld !== 'garden' && crops.some(function (crop) {
+    return crop.farm && crop.farm.world === 'garden' && player.position.distanceTo(crop.mesh.position) < 5;
+  })) currentTarget = null;
+  return currentTarget;
+};
+
+function ensurePetMaxHpV1(petRecord) {
+  const species = petDefs.find(function (definition) { return definition[0] === petRecord.name; });
+  const speciesHp = Number(species && species[3]);
+  const savedHp = Number(petRecord.hpMax);
+  const currentHp = Number(petRecord.hp);
+  const maxHp = savedHp > 0 ? savedHp : speciesHp > 0 ? speciesHp : currentHp > 0 ? currentHp : 14;
+  petRecord.hpMax = maxHp;
+  return maxHp;
+}
+for (const petRecord of petRoster) ensurePetMaxHpV1(petRecord);
+const choosePetBeforeMaxHpV1 = window.choosePet;
+window.choosePet = function (index) {
+  const petRecord = petRoster[index];
+  if (petRecord) ensurePetMaxHpV1(petRecord);
+  return choosePetBeforeMaxHpV1(index);
+};
+
+const updateUIBeforeItemSelectionV1 = window.updateUI;
+window.updateUI = function () {
+  updateUIBeforeItemSelectionV1();
+  document.querySelectorAll('#hotbar button[data-item], #bagPanel button[data-item]').forEach(function (button) {
+    button.classList.toggle('active', button.dataset.item === selected);
+  });
+};
+updateUI = window.updateUI;
+
+document.getElementById('ui').addEventListener('click', function (event) {
+  const target = event.target instanceof Element
+    ? event.target.closest('#hotbar button[data-item], #bagPanel button[data-item]')
+    : null;
+  if (!target) return;
+  event.preventDefault();
+  event.stopPropagation();
+  window.selectItem(target.dataset.item);
+}, true);
+
+function setGraphicsPerformanceV1(level, persist = true) {
+  const quality = ['high', 'medium', 'low'].includes(level) ? level : 'high';
+  graphicsLevel = quality;
+  const mobile = matchMedia('(max-width: 800px)').matches;
+  const pixelRatio = quality === 'high' ? (mobile ? 1.1 : 1.5) : quality === 'medium' ? (mobile ? .9 : 1.2) : (mobile ? .7 : .9);
+  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, pixelRatio));
+  renderer.shadowMap.enabled = quality !== 'low';
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  if (renderer.shadowMap.enabled) {
+    const shadowSize = quality === 'high' ? (mobile ? 768 : 1024) : (mobile ? 384 : 512);
+    sun.shadow.mapSize.set(shadowSize, shadowSize);
+    sun.shadow.needsUpdate = true;
+  }
+  renderer.setSize(innerWidth, innerHeight, true);
+  if (persist) {
+    try {
+      localStorage.setItem('petWorldGraphicsQualityV1', quality);
+    } catch (error) {
+      console.warn('Graphics preference could not be saved.', error);
+    }
+  }
+}
+window.setGraphics = setGraphicsPerformanceV1;
+window.addEventListener('resize', function () {
+  setGraphicsPerformanceV1(graphicsLevel, false);
+}, { passive: true });
+const graphicsSelectV1 = document.getElementById('graphicsSelect');
+let savedGraphicsQualityV1='';
+try {
+  savedGraphicsQualityV1=localStorage.getItem('petWorldGraphicsQualityV1')||'';
+} catch (error) {
+  console.warn('Graphics preference could not be loaded.', error);
+}
+const deviceMemoryV1=Number(navigator.deviceMemory)||0;
+const hardwareConcurrencyV1=Number(navigator.hardwareConcurrency)||0;
+const lowEndDeviceV1=(deviceMemoryV1>0&&deviceMemoryV1<=4)||(hardwareConcurrencyV1>0&&hardwareConcurrencyV1<=4);
+const recommendedGraphicsQualityV1=lowEndDeviceV1?'low':'medium';
+const initialGraphicsQualityV1=['high','medium','low'].includes(savedGraphicsQualityV1)?savedGraphicsQualityV1:recommendedGraphicsQualityV1;
+if (graphicsSelectV1) graphicsSelectV1.value = initialGraphicsQualityV1;
+window.setGraphics(initialGraphicsQualityV1);
+
+const eggBonusDropsV1 = [
+  { chance: .005, item: 'Алмаз', count: 1 },
+  { chance: .015, item: 'Кристалл', count: 1 },
+];
+function eggChanceV1(egg) {
+  if (egg.name === 'Редкий') return 1 / 12;
+  const commonWeight = eggLooks.filter(function (item) { return item.name !== 'Редкий'; })
+    .reduce(function (sum, item) { return sum + item.weight; }, 0);
+  return egg.weight / commonWeight * (11 / 12);
+}
+function makeInfoBoardV1(x, z, title, rows, accent) {
+  const frame = new THREE.Mesh(new THREE.BoxGeometry(4.65, 4.25, .28), mat(0x674529));
+  frame.position.set(x, 3.2, z);
+  frame.castShadow = false;
+  frame.receiveShadow = false;
+  scene.add(frame);
+  for (const side of [-1, 1]) {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(.11, .13, 2.7, 8), mat(0x70472c));
+    post.position.set(x + side * 1.72, 1.1, z);
+    scene.add(post);
+  }
+  const canvas = document.createElement('canvas');
+  canvas.width = 720;
+  canvas.height = 620;
+  const context = canvas.getContext('2d');
+  context.fillStyle = '#17251df2';
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.fillStyle = accent;
+  context.fillRect(0, 0, canvas.width, 78);
+  context.textAlign = 'center';
+  context.fillStyle = '#fff';
+  context.font = 'bold 35px Arial';
+  context.fillText(title, 360, 51, 680);
+  rows.forEach(function (row, index) {
+    context.textAlign = 'left';
+    context.fillStyle = row.color || '#f4f4e8';
+    context.font = (row.small ? '22px' : 'bold 25px') + ' Arial';
+    context.fillText(row.text, 28, 132 + index * 75, 665);
+  });
+  const texture = new THREE.CanvasTexture(canvas);
+  const sign = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, depthWrite: false }));
+  sign.position.set(x, 3.2, z + .18);
+  sign.scale.set(4.45, 3.82, 1);
+  scene.add(sign);
+}
+const eggRowsV1 = eggLooks.map(function (egg) {
+  const chance = (eggChanceV1(egg) * 100).toFixed(eggChanceV1(egg) < .01 ? 2 : 1);
+  return { text: '🥚 ' + egg.name + ' · ' + egg.cost.toLocaleString('ru-RU') + ' · ' + chance + '%', color: '#' + egg.color.toString(16).padStart(6, '0') };
+});
+makeInfoBoardV1(-7.3, conveyorStart - 2, 'ЯЙЦА · ЦЕНЫ И ШАНСЫ', eggRowsV1.slice(0, 3), '#397b66');
+makeInfoBoardV1(-2.45, conveyorStart - 2, 'ЯЙЦА · ЦЕНЫ И ШАНСЫ', eggRowsV1.slice(3, 6), '#536b9c');
+makeInfoBoardV1(2.45, conveyorStart - 2, 'ЯЙЦА · ЦЕНЫ И ШАНСЫ', eggRowsV1.slice(6, 9), '#88539a');
+makeInfoBoardV1(7.3, conveyorStart - 2, 'МУТАЦИИ И БОНУСЫ', [
+  { text: 'Растения: Большой ×1,35; корни — плоды крупнее', small: true },
+  { text: 'Вторая голова ×2, третья ×3 плода; космос ×1,5', small: true },
+  { text: 'Фрукты: золотой ×1,5; сияющий ×1,35; сочный ×1,2; кристальный ×2', small: true },
+  { text: 'Мут. фрукт: питомцу +3 HP/+2,5 энергии', small: true },
+  { text: '12% шанс мутации/способности питомца', small: true },
+  { text: 'Иначе: +25 XP и +0,2 урона питомцу', small: true },
+  { text: 'Бонусы яйца: алмаз 0,5%, кристалл 1,5%, вкусняшка 2%', small: true }
+], '#9a6d2d');
+
+let maxEquippedPetsV1 = 2;
+function getPetSlotCostV1() {
+  return Math.ceil(30 * Math.pow(1.5, maxEquippedPetsV1 - 2));
+}
+function updatePetSlotButtonV1() {
+  let button = document.getElementById('petSlotUpgradeV1');
+  if (!button) {
+    button = document.createElement('button');
+    button.id = 'petSlotUpgradeV1';
+    button.type = 'button';
+    button.style.cssText = 'width:100%;margin:6px 0;padding:7px;font-size:11px';
+    const title = document.querySelector('#sidePets>b');
+    if (title) title.insertAdjacentElement('afterend', button);
+    button.addEventListener('click', window.buyPetSlotV1);
+  }
+  button.textContent = maxEquippedPetsV1 >= 8
+    ? '🔒 Максимум экипированных питомцев: 8'
+    : '➕ Ещё 1 слот питомца · ' + getPetSlotCostV1() + ' 💎';
+  button.disabled = maxEquippedPetsV1 >= 8;
+}
+window.buyPetSlotV1 = function () {
+  if (maxEquippedPetsV1 >= 8) return;
+  const cost = getPetSlotCostV1();
+  if (diamonds < cost) {
+    say('Нужно ' + cost + ' алмазов для нового слота.');
+    return;
+  }
+  diamonds -= cost;
+  maxEquippedPetsV1++;
+  updatePetSlotButtonV1();
+  updateUI();
+  say('Открыт слот питомца: ' + maxEquippedPetsV1 + '/8.');
+};
+const choosePetBeforeSlotUpgradeV1 = window.choosePet;
+window.choosePet = function (index) {
+  const petRecord = petRoster[index];
+  if (!petRecord) return;
+  if (!equippedPetIds.has(petRecord.uid)) {
+    if (equippedPetIds.size >= maxEquippedPetsV1) {
+      say('Нужен новый слот: купи его за ' + getPetSlotCostV1() + ' алмазов.');
+      return;
+    }
+    equippedPetIds.add(petRecord.uid);
+  }
+  const result = choosePetBeforeSlotUpgradeV1(index);
+  secondPetModel.visible = equippedPetIds.size > 1;
+  updateUI();
+  return result;
+};
+window.toggleEquipPet = function (index) {
+  const petRecord = petRoster[index];
+  if (!petRecord) return;
+  if (equippedPetIds.has(petRecord.uid)) {
+    if (equippedPetIds.size <= 1) {
+      say('Оставь хотя бы одного питомца экипированным.');
+      return;
+    }
+    equippedPetIds.delete(petRecord.uid);
+    if (activePetName === petRecord.name) {
+      const next = petRoster.find(function (item) { return equippedPetIds.has(item.uid); });
+      if (next) window.choosePet(petRoster.indexOf(next));
+    }
+  } else {
+    if (equippedPetIds.size >= maxEquippedPetsV1) {
+      say('Купи дополнительный слот за ' + getPetSlotCostV1() + ' алмазов.');
+      return;
+    }
+    equippedPetIds.add(petRecord.uid);
+    window.choosePet(index);
+  }
+  secondPetModel.visible = equippedPetIds.size > 1;
+  updateUI();
+};
+window.holdPetToEquip = function (index) { window.toggleEquipPet(index); };
+const extraPetModelsV1 = [secondPetModel];
+function updateExtraPetModelsV1() {
+  const needed = Math.max(0, equippedPetIds.size - 1);
+  while (extraPetModelsV1.length < needed) {
+    const model = pet.clone(true);
+    model.visible = false;
+    scene.add(model);
+    extraPetModelsV1.push(model);
+  }
+  extraPetModelsV1.forEach(function (model, index) {
+    model.visible = index < needed;
+    if (!model.visible) return;
+    const angle = player.rotation.y + Math.PI + (index - (needed - 1) / 2) * .55;
+    const x = player.position.x + Math.sin(angle) * 1.8;
+    const z = player.position.z + Math.cos(angle) * 1.8;
+    model.position.x += (x - model.position.x) * .18;
+    model.position.z += (z - model.position.z) * .18;
+    model.position.y = player.position.y + Math.sin(performance.now() * .006 + index) * .07;
+    model.rotation.y = angle;
+  });
+}
+window.setInterval(updateExtraPetModelsV1, 100);
+updatePetSlotButtonV1();
+
+const tutorialKeyV1 = 'petWorldTutorialSeenV1';
+window.showTutorialV1 = function () {
+  try { localStorage.setItem(tutorialKeyV1, 'true'); }
+  catch (error) { console.warn('Tutorial setting could not be saved.', error); }
+  modal('📘 Быстрый старт', '<p><b>Движение:</b> WASD или левый стик; мышь поворачивает камеру; Пробел — прыжок.</p><p><b>Ферма:</b> выбери семена внизу, подойди к грядке и нажми по земле. Урожай собери кнопкой взаимодействия.</p><p><b>Яйца:</b> покупай их на конвейере. Доставь яйцо в Облачный сад, чтобы получить его; рядом с другим игроком яйцо можно перепродать за +25% к текущей цене.</p><p><b>Ночь:</b> воры могут унести готовый фрукт. Питомец, отдыхающий на лежанке, охраняет урожай.</p><p><b>Мутации:</b> таблицы у начала конвейера объясняют эффекты. Комната мультиплеера выбирается в панели «Комната».</p>');
+};
+const tutorialButtonV1 = document.createElement('button');
+tutorialButtonV1.type = 'button';
+tutorialButtonV1.textContent = '📘 Обучение';
+tutorialButtonV1.style.cssText = 'padding:7px 10px;font-size:11px;background:#203d30;color:#fff;border:1px solid #ffffff55;box-shadow:0 3px 0 #10271d';
+tutorialButtonV1.addEventListener('click', window.showTutorialV1);
+document.getElementById('rightHud').appendChild(tutorialButtonV1);
+let tutorialSeenV1 = false;
+try { tutorialSeenV1 = localStorage.getItem(tutorialKeyV1) === 'true'; }
+catch (error) { console.warn('Tutorial setting could not be read.', error); }
+if (!tutorialSeenV1) window.setTimeout(window.showTutorialV1, 900);
+
+let carriedEggV1 = null;
+let pendingEggDeliveryV1 = false;
+let eggCarryStatusV1 = document.createElement('div');
+eggCarryStatusV1.id = 'eggCarryStatusV1';
+eggCarryStatusV1.style.cssText = 'position:absolute;left:8px;bottom:150px;z-index:5;max-width:230px;padding:7px 10px;border-radius:10px;background:#17251ddd;border:1px solid #ffffff55;font-size:12px;pointer-events:none;display:none';
+document.getElementById('ui').appendChild(eggCarryStatusV1);
+function refreshCarriedEggV1() {
+  if (!carriedEggV1) {
+    eggCarryStatusV1.style.display = 'none';
+    return;
+  }
+  eggCarryStatusV1.style.display = 'block';
+  eggCarryStatusV1.textContent = '🥚 ' + carriedEggV1.rarity + ' · доставка в сад · перепродажа: ' + Math.ceil(carriedEggV1.ask) + ' 🪙';
+}
+function clearCarriedEggV1() {
+  if (carriedEggV1 && carriedEggV1.mesh && carriedEggV1.mesh.parent) carriedEggV1.mesh.parent.remove(carriedEggV1.mesh);
+  carriedEggV1 = null;
+  refreshCarriedEggV1();
+}
+function createCarriedEggV1(rarity, baseCost, ask, id, serverTracked) {
+  const look = eggLooks.find(function (egg) { return egg.name === rarity; }) || eggLooks[0];
+  const mesh = makeConveyorEgg(look, conveyorStart);
+  scene.remove(mesh);
+  player.add(mesh);
+  mesh.position.set(.72, 2.12, .48);
+  mesh.scale.setScalar(.62);
+  carriedEggV1 = { id: id, rarity: look.name, baseCost: baseCost, ask: ask, mesh: mesh, serverTracked: serverTracked };
+  refreshCarriedEggV1();
+}
+function deliverCarriedEggV1() {
+  if (!carriedEggV1) return;
+  if (carriedEggV1.serverPending) {
+    pendingEggDeliveryV1 = true;
+    return;
+  }
+  const delivered = carriedEggV1;
+  if (delivered.serverTracked && window.sendMultiplayerAction)
+    window.sendMultiplayerAction('egg-delivered', { eggId: delivered.id });
+  inventory['Яйцо'] = (inventory['Яйцо'] || 0) + 1;
+  window.currentEggTier = delivered.rarity;
+  clearCarriedEggV1();
+  updateUI();
+  say('Яйцо доставлено в сад! Оно добавлено в рюкзак.');
+}
+function rollEggBonusV1() {
+  const roll = Math.random();
+  let cumulative = 0;
+  for (const bonus of eggBonusDropsV1) {
+    cumulative += bonus.chance;
+    if (roll < cumulative) {
+      inventory[bonus.item] = (inventory[bonus.item] || 0) + bonus.count;
+      say('Редкий бонус яйца: ' + bonus.item + '!');
+      return;
+    }
+  }
+}
+const interactBeforeCourierV1 = interact;
+interact = function (object) {
+  if (!object || !object.userData || object.userData.type !== 'egg') return interactBeforeCourierV1(object);
+  if (carriedEggV1) {
+    say('Сначала доставь или перепродай яйцо, которое несёшь.');
+    return;
+  }
+  const cost = Number(object.userData.cost) || 0;
+  if (coins < cost) {
+    say('Не хватает монет на это яйцо.');
+    return;
+  }
+  const rarity = String(object.userData.rarity || 'Обычный');
+  coins -= cost;
+  if (object.parent) object.parent.remove(object);
+  if (object.userData.tag && object.userData.tag.parent) object.userData.tag.parent.remove(object.userData.tag);
+  createCarriedEggV1(rarity, cost, Math.ceil(cost * 1.25), 'local-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7), false);
+  const started = window.sendMultiplayerAction && window.sendMultiplayerAction('egg-start', { rarity: rarity });
+  if (started) carriedEggV1.serverPending = true;
+  rollEggBonusV1();
+  updateUI();
+  say('Неси яйцо в Облачный сад. Другой игрок может перекупить его на 25% дороже.');
+};
+window.__petWorldNetApi.acceptEggStart = function (egg) {
+  if (!carriedEggV1 || !egg || carriedEggV1.rarity !== egg.rarity) return;
+  carriedEggV1.id = String(egg.id);
+  carriedEggV1.ask = Number(egg.ask) || carriedEggV1.ask;
+  carriedEggV1.serverPending = false;
+  carriedEggV1.serverTracked = true;
+  refreshCarriedEggV1();
+  if (pendingEggDeliveryV1) {
+    pendingEggDeliveryV1 = false;
+    deliverCarriedEggV1();
+  }
+};
+window.__petWorldNetApi.acceptEggTransfer = function (message) {
+  if (carriedEggV1) return;
+  const paid = Number(message.paid) || 0;
+  if (coins < paid) {
+    say('Недостаточно монет для покупки яйца у игрока.');
+    return;
+  }
+  coins -= paid;
+  createCarriedEggV1(String(message.rarity || 'Обычный'), Number(message.baseCost) || 800,
+    Number(message.nextAsk) || Math.ceil(paid * 1.25), String(message.eggId), true);
+  updateUI();
+  say('Ты купил яйцо у игрока. Доставь его в сад или перепродай дальше.');
+};
+window.__petWorldNetApi.completeEggSale = function (message) {
+  if (!carriedEggV1 || carriedEggV1.id !== message.eggId) return;
+  coins += Math.max(0, Number(message.amount) || 0);
+  clearCarriedEggV1();
+  updateUI();
+  say('Яйцо перекуплено игроком: +' + Math.round(Number(message.amount) || 0) + ' монет.');
+};
+window.__petWorldNetApi.requestEggTransfer = function (remoteId) {
+  if (carriedEggV1) {
+    say('Сначала доставь или перепродай своё яйцо.');
+    return;
+  }
+  const avatar = remotePlayersV1.get(remoteId);
+  if (!avatar || !avatar.carriedEgg) return;
+  const price = Math.ceil(avatar.carriedEgg.ask);
+  if (coins < price) {
+    say('Для перепродажи нужно ' + price + ' монет.');
+    return;
+  }
+  if (!window.sendMultiplayerAction || !window.sendMultiplayerAction('egg-transfer', { eggId: avatar.carriedEgg.id }))
+    say('Нет соединения с комнатой.');
+};
+const findTargetBeforeEggCourierV1 = window.findTarget;
+window.findTarget = function () {
+  findTargetBeforeEggCourierV1();
+  if (carriedEggV1) return currentTarget;
+  let nearest = null;
+  let nearestDistance = 3.8;
+  for (const [id, avatar] of remotePlayersV1) {
+    if (!avatar.root.visible || !avatar.carriedEgg) continue;
+    const distance = player.position.distanceTo(avatar.root.position);
+    if (distance < nearestDistance) {
+      nearestDistance = distance;
+      nearest = { id: id, avatar: avatar };
+    }
+  }
+  if (nearest) {
+    const price = Math.ceil(nearest.avatar.carriedEgg.ask);
+    currentTarget = {
+      o: nearest.avatar.root,
+      hint: '🥚 Купить яйцо у ' + nearest.avatar.name + ' · ' + price + ' монет (+25%)',
+      act: function () { window.__petWorldNetApi.requestEggTransfer(nearest.id); }
+    };
+  }
+  return currentTarget;
+};
+window.setInterval(function () {
+  if (!carriedEggV1 || currentWorld !== 'garden') return;
+  if (player.position.distanceTo(new THREE.Vector3(gardenCenter.x, player.position.y, gardenCenter.z)) <= 11)
+    deliverCarriedEggV1();
+}, 500);
+
+window.setInterval(function () {
+  if (!wasNight || petResting) return;
+  if (Math.random() > .2) return;
+  const readyCrops = crops.filter(function (crop) {
+    if (!crop.ready || !crop.farm) return false;
+    if (crop.farm.world && crop.farm.world !== currentWorld) return false;
+    if (petResting && pet.userData.restBed &&
+        Math.hypot(pet.userData.restBed.position.x - crop.farm.x, pet.userData.restBed.position.z - crop.farm.z) < 30) return false;
+    return crop.fruitMeshes && crop.fruitMeshes.length > 0;
+  });
+  if (!readyCrops.length) return;
+  const crop = readyCrops[Math.floor(Math.random() * readyCrops.length)];
+  const fruit = crop.fruitMeshes.pop();
+  if (fruit && fruit.parent) {
+    fruit.parent.remove(fruit);
+    fruit.geometry.dispose();
+    if (Array.isArray(fruit.material)) fruit.material.forEach(function (material) { material.dispose(); });
+    else fruit.material.dispose();
+  }
+  if (crop.perennial && typeof window.__petWorldRegrowPerennialV1 === 'function') {
+    window.__petWorldRegrowPerennialV1(crop);
+  } else if (!crop.fruitMeshes.length) {
+    scene.remove(crop.mesh);
+    if (crop.tag) scene.remove(crop.tag);
+    const index = crops.indexOf(crop);
+    if (index >= 0) crops.splice(index, 1);
+  }
+  say('Ночью вор утащил фрукт! Питомец на лежанке охраняет урожай.');
+}, 15000);
+
+const finalUpdateUIBeforeMutationV1 = window.updateUI;
+window.updateUI = function () {
+  finalUpdateUIBeforeMutationV1();
+  const cards = document.getElementById('petCards');
+  const heading = cards && cards.querySelector('h4');
+  if (heading) heading.textContent = '⚔️ Экипированы (' + equippedPetIds.size + '/' + maxEquippedPetsV1 + ')';
+  updatePetSlotButtonV1();
+};
+updateUI = window.updateUI;
+window.setTimeout(function () {
+  if (carriedEggV1 && currentWorld === 'garden') deliverCarriedEggV1();
+}, 1000);
+
+let onlineLeaderboardV1 = [];
+window.__petWorldNetApi.updateLeaderboard = function (players) {
+  onlineLeaderboardV1 = (Array.isArray(players) ? players : []).map(function (entry) {
+    return {
+      name: String(entry.name || 'Игрок').replace(/[<>]/g, '').slice(0, 18),
+      room: Number(entry.room) || 1,
+      power: Math.max(0, Number(entry.power) || 0)
+    };
+  }).sort(function (a, b) { return b.power - a.power; }).slice(0, 50);
+};
+window.openLeaderboardV1 = function () {
+  const rows = onlineLeaderboardV1.length
+    ? onlineLeaderboardV1.map(function (entry, index) {
+      return '<tr><td>' + (index + 1) + '</td><td>' + entry.name + '</td><td>Комната ' + entry.room + '</td><td>' + Math.floor(entry.power).toLocaleString('ru-RU') + '</td></tr>';
+    }).join('')
+    : '<tr><td colspan="4">Подключись к комнате, чтобы увидеть игроков.</td></tr>';
+  modal('🏆 Топ 50 по силе', '<p>Рейтинг игроков, находящихся онлайн во всех пяти комнатах.</p><table style="width:100%;font-size:12px;border-collapse:collapse"><thead><tr><th>#</th><th>Игрок</th><th>Комната</th><th>Сила</th></tr></thead><tbody>' + rows + '</tbody></table>');
+};
+const leaderboardButtonV1 = document.createElement('button');
+leaderboardButtonV1.type = 'button';
+leaderboardButtonV1.textContent = '🏆 Топ 50';
+leaderboardButtonV1.style.cssText = 'padding:7px 10px;font-size:11px;background:#203d30;color:#fff;border:1px solid #ffffff55;box-shadow:0 3px 0 #10271d';
+leaderboardButtonV1.addEventListener('click', window.openLeaderboardV1);
+document.getElementById('rightHud').appendChild(leaderboardButtonV1);
+
+function activeArmorXpMultiplierV1() {
+  const active = petRoster.find(function (record) { return record.name === activePetName && equippedPetIds.has(record.uid); });
+  const multipliers = { 1: 1.1, 2: 1.2, 3: 1.35 };
+  return active ? multipliers[Number(active.armorTier) || 0] || 1 : 1;
+}
+function applyPetArmorVisualV1(record) {
+  if (pet.userData.armorVisual) {
+    pet.remove(pet.userData.armorVisual);
+    pet.userData.armorVisual.traverse(function (part) {
+      if (!part.isMesh) return;
+      part.geometry.dispose();
+      if (Array.isArray(part.material)) part.material.forEach(function (material) { material.dispose(); });
+      else part.material.dispose();
+    });
+    pet.userData.armorVisual = null;
+  }
+  const tier = Number(record && record.armorTier) || 0;
+  if (!tier) return;
+  const colors = [0, 0xb77b42, 0x9aa9b6, 0x70d7ed];
+  const group = new THREE.Group();
+  const plate = new THREE.Mesh(new THREE.BoxGeometry(.78, .35, .18), new THREE.MeshStandardMaterial({ color: colors[tier], metalness: .48, roughness: .42 }));
+  plate.position.set(0, .66, .35);
+  plate.castShadow = false;
+  group.add(plate);
+  for (const side of [-1, 1]) {
+    const guard = new THREE.Mesh(new THREE.SphereGeometry(.15, 10, 8), plate.material);
+    guard.position.set(side * .42, .78, .23);
+    group.add(guard);
+  }
+  pet.add(group);
+  pet.userData.armorVisual = group;
+}
+const choosePetBeforeArmorVisualV1 = window.choosePet;
+window.choosePet = function (index) {
+  const result = choosePetBeforeArmorVisualV1(index);
+  const active = petRoster[index];
+  if (active) applyPetArmorVisualV1(active);
+  return result;
+};
+window.buyPetArmorV1 = function () {
+  const active = petRoster.find(function (record) { return record.name === activePetName && equippedPetIds.has(record.uid); });
+  if (!active) {
+    say('Выбери экипированного питомца.');
+    return;
+  }
+  const tier = Number(active.armorTier) || 0;
+  const offers = [
+    { tier: 1, name: 'Бронзовая броня', level: 8, cost: 5000, currency: 'coins', materials: { 'Бронзовый слиток': 4 }, xp: 10 },
+    { tier: 2, name: 'Стальная броня', level: 18, cost: 18000, currency: 'coins', materials: { 'Стальной слиток': 6, 'Кристалл': 2 }, xp: 20 },
+    { tier: 3, name: 'Звёздная броня', level: 30, cost: 40, currency: 'diamonds', materials: { 'Кристалл босса': 1, 'Кристалл': 8 }, xp: 35 }
+  ];
+  const offer = offers[tier];
+  if (!offer) {
+    say(active.name + ' уже носит лучшую броню.');
+    return;
+  }
+  if (playerLevel < offer.level) {
+    say(offer.name + ' откроется на уровне ' + offer.level + '.');
+    return;
+  }
+  const missingMaterial = Object.entries(offer.materials).find(function (entry) {
+    return (inventory[entry[0]] || 0) < entry[1];
+  });
+  if (missingMaterial) {
+    say('Для крафта нужно: ' + missingMaterial[1] + ' × ' + missingMaterial[0] + '.');
+    return;
+  }
+  const balance = offer.currency === 'coins' ? coins : diamonds;
+  if (balance < offer.cost) {
+    say('Для улучшения нужна ' + offer.cost + (offer.currency === 'coins' ? ' монета.' : ' алмазов.'));
+    return;
+  }
+  if (offer.currency === 'coins') coins -= offer.cost;
+  else diamonds -= offer.cost;
+  Object.entries(offer.materials).forEach(function (entry) {
+    inventory[entry[0]] -= entry[1];
+  });
+  active.armorTier = offer.tier;
+  applyPetArmorVisualV1(active);
+  updateUI();
+  say(active.name + ': ' + offer.name + ' · +' + offer.xp + '% XP.');
+  window.openPetArmorV1();
+};
+window.openPetArmorV1 = function () {
+  const active = petRoster.find(function (record) { return record.name === activePetName && equippedPetIds.has(record.uid); });
+  const tier = active ? Number(active.armorTier) || 0 : 0;
+  const offers = [
+    { name: 'Бронзовая броня', level: 8, cost: '5 000 монет', recipe: '4 бронзовых слитка', xp: '+10% XP' },
+    { name: 'Стальная броня', level: 18, cost: '18 000 монет', recipe: '6 стальных слитков + 2 кристалла', xp: '+20% XP' },
+    { name: 'Звёздная броня', level: 30, cost: '40 алмазов', recipe: '1 кристалл босса + 8 кристаллов', xp: '+35% XP' }
+  ];
+  const next = offers[tier];
+  modal('🛡️ Крафт брони питомца', '<p>Уровень игрока: <b>' + playerLevel + '</b>. Броня усиливает питомца и повышает XP за урон боссам.</p><p>Питомец: <b>' + (active ? active.name : 'не выбран') + '</b> · броня: <b>' + (tier ? offers[tier - 1].name : 'нет') + '</b></p>' +
+    (next ? '<div class="shop-item"><b>' + next.name + '</b><p>Открывается на уровне ' + next.level + ' · рецепт: ' + next.recipe + ' · ' + next.cost + ' · ' + next.xp + '</p><button ' + (playerLevel < next.level ? 'disabled' : '') + ' onclick="buyPetArmorV1()">' + (playerLevel < next.level ? '🔒 Нужен уровень ' + next.level : 'Скрафтить · ' + next.cost) + '</button></div>' : '<p>Лучшая броня уже скрафчена.</p>'));
+};
+const petArmorButtonV1 = document.createElement('button');
+petArmorButtonV1.type = 'button';
+petArmorButtonV1.textContent = '🛡️ Броня питомца';
+petArmorButtonV1.style.cssText = 'width:100%;margin:5px 0;padding:7px;font-size:11px';
+petArmorButtonV1.addEventListener('click', window.openPetArmorV1);
+document.getElementById('sidePets').appendChild(petArmorButtonV1);
+
+const swordRootV1 = new THREE.Group();
+const swordBladeV1 = new THREE.Mesh(new THREE.BoxGeometry(.12, .92, .08), new THREE.MeshStandardMaterial({ color: 0xb9d7e3, metalness: .82, roughness: .24 }));
+swordBladeV1.position.y = .48;
+const swordGuardV1 = new THREE.Mesh(new THREE.BoxGeometry(.46, .10, .12), new THREE.MeshStandardMaterial({ color: 0xe9bd54, metalness: .65, roughness: .34 }));
+swordGuardV1.position.y = .02;
+const swordGripV1 = new THREE.Mesh(new THREE.CylinderGeometry(.07, .08, .38, 8), new THREE.MeshStandardMaterial({ color: 0x56372b, roughness: .88 }));
+swordGripV1.position.y = -.22;
+swordRootV1.add(swordBladeV1, swordGuardV1, swordGripV1);
+swordRootV1.position.set(.65, 1.25, .24);
+swordRootV1.rotation.z = -.45;
+swordRootV1.visible = false;
+player.add(swordRootV1);
+let swordOwnedV1 = false;
+let nextSwordHitV1 = 0;
+function refreshSwordButtonV1() {
+  const button = document.getElementById('swordButtonV1');
+  if (button) button.remove();
+}
+window.buySwordV1 = function () {
+  if (swordOwnedV1) {
+    say('Меч уже куплен. Настрой его в кузнице.');
+    return;
+  }
+  if (coins < 5000) {
+    say('Меч стоит 5 000 монет.');
+    return;
+  }
+  coins -= 5000;
+  swordOwnedV1 = true;
+  inventory['Меч'] = 1;
+  swordRootV1.visible = true;
+  window.updateUI();
+  say('Меч куплен и экипирован!');
+  window.openService('forge');
+};
+window.toggleSwordV1 = function () {
+  if (!swordOwnedV1) {
+    say('Меч можно купить в кузнице.');
+    return;
+  } else {
+    swordRootV1.visible = !swordRootV1.visible;
+    say(swordRootV1.visible ? 'Меч экипирован.' : 'Меч убран.');
+  }
+  refreshSwordButtonV1();
+  window.updateUI();
+  window.openService('forge');
+};
+refreshSwordButtonV1();
+const openServiceBeforeForgeSwordV1 = window.openService;
+window.openService = function (type) {
+  const result = openServiceBeforeForgeSwordV1(type);
+  if (type !== 'forge') return result;
+  const menu = document.getElementById('mb');
+  if (menu) {
+    const swordAction = swordOwnedV1
+      ? '<button onclick="toggleSwordV1()">' + (swordRootV1.visible ? 'Убрать меч' : 'Экипировать меч') + '</button>'
+      : '<button onclick="buySwordV1()">Купить меч · 5 000 монет</button>';
+    menu.insertAdjacentHTML('beforeend',
+      '<hr><section class="shop-item"><span class="pic">🗡️</span><b>Кузнечное оружие</b><p>Меч автоматически атакует ближайшего босса, пока экипирован.</p>' + swordAction + '</section>');
+    const pickaxeLevelByName = pickaxeLevelRequirementsV1;
+    menu.querySelectorAll('button[onclick^="upgradePick("]').forEach(function (button) {
+      const name = Object.keys(pickaxeLevelByName).find(function (pickaxe) {
+        return (button.getAttribute('onclick') || '').includes("'" + pickaxe + "'");
+      });
+      if (!name) return;
+      const requiredLevel = pickaxeLevelByName[name];
+      button.title = 'Откроется на уровне ' + requiredLevel;
+      if (playerLevel < requiredLevel) {
+        button.disabled = true;
+        button.textContent = '🔒 Уровень ' + requiredLevel + ' · ' + button.textContent;
+      }
+    });
+    menu.insertAdjacentHTML('beforeend',
+      '<hr><section class="shop-item"><span class="pic">🛡️</span><b>Крафт брони питомца</b><p>Рецепты брони открываются по уровню игрока.</p><button onclick="openPetArmorV1()">Открыть рецепты брони</button></section>');
+  }
+  return result;
+};
+function grantSwordXpV1(amount) {
+  const boostedXp = amount * activeArmorXpMultiplierV1();
+  playerXP += boostedXp;
+  let levels = 0;
+  while (playerLevel < 50 && playerXP >= playerXPForNext) {
+    playerXP -= playerXPForNext;
+    playerLevel++;
+    levels++;
+    coins += 250;
+    if (playerLevel % 5 === 0) diamonds++;
+    playerXPForNext = 250 + (playerLevel - 1) * 150;
+  }
+  try { localStorage.setItem(playerProgressKey, JSON.stringify({ level: playerLevel, xp: playerXP })); }
+  catch (error) { console.warn('Player progress could not be saved.', error); }
+  const xpEl = document.getElementById('xpValue');
+  if (xpEl) xpEl.textContent = 'ур. ' + playerLevel + ' · ' + Math.floor(playerXP) + '/' + playerXPForNext;
+  if (levels) say('Новый уровень: ' + playerLevel + '!');
+}
+function bossDiamondRewardV1(boss) {
+  const power = Number(boss.userData.minPower) || 0;
+  if (power < 5) return 0;
+  if (power < 20) return 1;
+  if (power < 60) return 2;
+  if (power < 150) return 3;
+  if (power < 300) return 4;
+  return 5;
+}
+function grantBossRewardV1(boss) {
+  const coinsReward = boss.userData.reward || Math.max(160, Math.round(160 + boss.userData.maxHp * 1.6));
+  const diamondsReward = bossDiamondRewardV1(boss);
+  coins += coinsReward;
+  diamonds += diamondsReward;
+  return { coins: coinsReward, diamonds: diamondsReward };
+}
+const bossUpdateBeforeArmorXpV1 = bossUpdate;
+bossUpdate = function (dt, now) {
+  const hpBefore = bosses.map(function (boss) { return [boss, Math.max(0, Number(boss.userData.hp) || 0)]; });
+  const result = bossUpdateBeforeArmorXpV1(dt, now);
+  const defeatedBossesV1 = hpBefore.filter(function (entry) {
+    return entry[1] > 0 && Number(entry[0].userData.hp) <= 0;
+  });
+  defeatedBossesV1.forEach(function (entry) {
+    const boss = entry[0];
+    const diamondsReward = bossDiamondRewardV1(boss);
+    diamonds += diamondsReward;
+    grantBossXpV1(boss.userData.xpReward);
+    say('Босс повержен! +' + (boss.userData.reward || 0) + ' монет · +' + diamondsReward + ' 💎');
+  });
+  if (defeatedBossesV1.length) updateUI();
+  const damage = hpBefore.reduce(function (sum, entry) {
+    return sum + Math.max(0, entry[1] - Math.max(0, Number(entry[0].userData.hp) || 0));
+  }, 0);
+  const multiplier = activeArmorXpMultiplierV1();
+  if (damage > 0 && multiplier > 1) grantSwordXpV1(damage * (multiplier - 1) / multiplier);
+  return result;
+};
+function defeatBossWithSwordV1(boss) {
+  if (!boss.parent) return;
+  window.defeatedBosses.add(String(boss.userData.bossName || '').toLowerCase());
+  const reward = grantBossRewardV1(boss);
+  grantBossXpV1(boss.userData.xpReward);
+  inventory['Кристалл босса'] = (inventory['Кристалл босса'] || 0) + 1;
+  inventory['Эссенция'] = (inventory['Эссенция'] || 0) + 2;
+  scene.remove(boss);
+  if (boss.userData.nameTag && boss.userData.nameTag.parent) boss.userData.nameTag.parent.remove(boss.userData.nameTag);
+  if (boss.userData.arena && boss.userData.arena.parent) boss.userData.arena.parent.remove(boss.userData.arena);
+  boss.visible = false;
+  if (typeof v30q !== 'undefined') {
+    v30q.daily.boss = (v30q.daily.boss || 0) + 1;
+    v30q.weekly.boss = (v30q.weekly.boss || 0) + 1;
+    petWorldDailyV30.save();
+  }
+  scheduleBossSpawn(boss);
+  updateUI();
+  say('Меч победил ' + boss.userData.bossName + '! +' + reward.coins + ' монет · +' + reward.diamonds + ' 💎');
+}
+window.setInterval(function () {
+  if (!swordOwnedV1 || !swordRootV1.visible || Date.now() < nextSwordHitV1) return;
+  const boss = bosses.find(function (target) {
+    return target.parent && bossWorldOf(target) === currentWorld && player.position.distanceTo(target.position) < 4.8;
+  });
+  if (!boss) return;
+  nextSwordHitV1 = Date.now() + 1100;
+  swordRootV1.rotation.x = -1.2;
+  window.setTimeout(function () { swordRootV1.rotation.x = 0; }, 220);
+  const active = petRoster.find(function (record) { return record.name === activePetName && equippedPetIds.has(record.uid); });
+  const damage = 8 + Math.min(18, playerLevel * .5) + (active ? (Number(active.damage) || 1) * .35 : 0) + (Number(window.swordDamageBonusV1) || 0);
+  if (window.__petWorldNetApi && window.__petWorldNetApi.online && window.sendMultiplayerAction) {
+    grantSwordXpV1(damage);
+    window.sendMultiplayerAction('boss-hit', { bossId: bosses.indexOf(boss), damage: damage });
+    say('Удар мечом: −' + Math.round(damage) + ' HP боссу.');
+    return;
+  }
+  const dealt = Math.min(Number(boss.userData.hp) || 0, damage);
+  boss.userData.hp = Math.max(0, (Number(boss.userData.hp) || 0) - damage);
+  if (boss.userData.hpBar) {
+    const fill = boss.userData.hpBar.userData.fill;
+    const ratio = Math.max(0, boss.userData.hp / Math.max(1, boss.userData.maxHp));
+    fill.scale.x = ratio;
+    fill.position.x = -(1 - ratio) * boss.userData.hpBar.userData.full / 2;
+  }
+  grantSwordXpV1(dealt);
+  if (boss.userData.hp <= 0) defeatBossWithSwordV1(boss);
+  else say('Удар мечом: −' + Math.round(dealt) + ' HP боссу.');
+}, 120);
+
+const loungerFarmV1 = farms[0];
+const loungerCenterXv1 = loungerFarmV1.x - 6.2;
+const loungerCenterZv1 = loungerFarmV1.z + 3.1;
+let loungerFeedingV1 = null;
+if ((inventory['Кровать'] || 0) > 0) {
+  inventory['Лежанка'] = (inventory['Лежанка'] || 0) + inventory['Кровать'];
+  delete inventory['Кровать'];
+}
+
+function releaseActiveLoungerV1() {
+  const active = petRoster.find(function (record) { return record.name === activePetName; });
+  const lounge = pet.userData.restBed;
+  if (lounge && lounge.userData.occupiedBy && active && lounge.userData.occupiedBy === active.uid)
+    lounge.userData.occupiedBy = null;
+  pet.userData.restBed = null;
+  petResting = false;
+  loungerFeedingV1 = null;
+}
+
+function activePetForLoungerV1() {
+  return petRoster.find(function (record) {
+    return record.name === activePetName && equippedPetIds.has(record.uid);
+  }) || null;
+}
+
+function feedSuperSnackV1() {
+  const active = activePetForLoungerV1();
+  if (!active) {
+    say('Сначала экипируй питомца');
+    return false;
+  }
+  if ((inventory['Супер вкусняшка'] || 0) < 1) {
+    say('В рюкзаке нет супер-вкусняшки');
+    return false;
+  }
+  inventory['Супер вкусняшка']--;
+  active.superSnackFed = true;
+  active.hp = Math.min(active.hpMax || active.hp || 14, (active.hp || 14) + 5);
+  active.energy = Math.min(5, (active.energy ?? 5) + 2);
+  if (active.name === activePetName) {
+    petHP = active.hp;
+    petEnergy = active.energy;
+  }
+  window.updateUI();
+  say(active.name + ' съел супер-вкусняшку. Если питомец падёт, он вернётся!');
+  return true;
+}
+
+function createLoungerV1(x, z, slot) {
+  const lounge = new THREE.Group();
+  const wood = mat(0x86563d);
+  const cushion = mat(slot % 2 ? 0x7bb5d8 : 0xb47cdb);
+  const base = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.2, 1.05), wood);
+  base.position.y = 0.23;
+  base.castShadow = true;
+  lounge.add(base);
+  const pad = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.18, 0.84), cushion);
+  pad.position.set(0, 0.42, 0.01);
+  pad.castShadow = true;
+  lounge.add(pad);
+  const back = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.48, 0.16), wood);
+  back.position.set(0, 0.54, -0.51);
+  back.rotation.x = -0.12;
+  back.castShadow = true;
+  lounge.add(back);
+  for (const side of [-1, 1]) {
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.32, 0.9), wood);
+    arm.position.set(side * 0.76, 0.42, 0.02);
+    arm.castShadow = true;
+    lounge.add(arm);
+    for (const end of [-1, 1]) {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.28, 0.12), wood);
+      leg.position.set(side * 0.65, 0.12, end * 0.38);
+      lounge.add(leg);
+    }
+  }
+  lounge.position.set(x, 0.5, z);
+  lounge.userData = { type: 'lounger', home: false, occupiedBy: null };
+  scene.add(lounge);
+  return lounge;
+}
+
+function startLoungerFeedingV1() {
+  const active = activePetForLoungerV1();
+  if (!active || (!petResting && !loungerFeedingV1) || !pet.userData.restBed) {
+    say('Сначала уложи питомца на лежанку');
+    return;
+  }
+  if (loungerFeedingV1 && loungerFeedingV1.petId === active.uid) {
+    loungerFeedingV1 = null;
+    petResting = true;
+    pet.rotation.x = -Math.PI / 2;
+    say('Кормление закончено. Питомец снова отдыхает; за один только отдых XP не даётся.');
+    return;
+  }
+  if (selected === 'Супер вкусняшка') {
+    feedSuperSnackV1();
+    return;
+  }
+  const food = selected || '';
+  if (!isPetFoodAllowedLoungerV1(active, food)) {
+    say(active.rarity === 'Обычный'
+      ? 'Этот питомец не любит такую еду. Выбери его подходящий фрукт.'
+      : 'Этот питомец ест только подходящие фрукты своей редкости или выше.');
+    return;
+  }
+  if ((inventory[food] || 0) < 1) {
+    say('Эта еда закончилась');
+    return;
+  }
+  loungerFeedingV1 = { petId: active.uid, food: food, seconds: 0 };
+  petResting = false;
+  pet.rotation.x = 0;
+  say(active.name + ' ест на лежанке: 1 XP за каждые 3 секунды и 1 фрукт. За отдых XP не даётся.');
+}
+
+const buyBeforeLoungerV1 = window.buy;
+window.buy = function (name, cost) {
+  if (name === 'Лежанка' || name === 'Кровать') {
+    const price = Math.ceil((Number(cost) || 4200) * 1.5);
+    if (coins < price) {
+      say('Нужно ' + price + ' монет');
+      return;
+    }
+    coins -= price;
+    inventory['Лежанка'] = (inventory['Лежанка'] || 0) + 1;
+    selected = 'Лежанка';
+    updateUI();
+    say('Лежанка в рюкзаке. Поставь её на зелёное место своей фермы.');
+    return;
+  }
+  return buyBeforeLoungerV1(name, cost);
+};
+
+const shopBeforeLoungerV1 = shop;
+shop = function () {
+  shopBeforeLoungerV1();
+  const itemList = document.getElementById('mb');
+  if (!itemList) return;
+  const oldLoungerCard = Array.from(itemList.querySelectorAll('.shop-item')).find(function (card) {
+    return card.textContent.indexOf('Лежанка питомца') >= 0;
+  });
+  if (oldLoungerCard) {
+    const button = oldLoungerCard.querySelector('button');
+    if (button) {
+      button.setAttribute('onclick', "buy('Лежанка',4200)");
+      button.textContent = 'Купить · 6 300';
+    }
+    const title = oldLoungerCard.querySelector('b');
+    if (title) title.textContent = 'Лежанка для питомца';
+    const icon = oldLoungerCard.querySelector('.pic');
+    if (icon) icon.textContent = '🛋️';
+  }
+  itemList.querySelectorAll('button[onclick="buyHeal()"]').forEach(function (button) {
+    const heading = button.previousElementSibling;
+    const divider = heading && heading.previousElementSibling;
+    button.remove();
+    if (heading) heading.remove();
+    if (divider && divider.tagName === 'HR') divider.remove();
+  });
+  const petMedkitShop = document.getElementById('petMedkitShop');
+  if (petMedkitShop) petMedkitShop.remove();
+  itemList.insertAdjacentHTML('beforeend',
+    '<hr><section class="shop-item"><span class="pic">🍭</span><b>Супер-вкусняшка</b><p>Съешь её до боя: если питомец падёт, он восстановится. Без неё питомец потеряется.</p><button onclick="buySuperSnackLoungerV1()">Купить · 12 000 монет</button></section>');
+  itemList.insertAdjacentHTML('beforeend',
+    '<hr><div class="shop-grid"><section class="shop-item"><span class="pic">🌱</span><b>Ускоритель роста</b><p>Сокращает время роста выбранного растения на 45%.</p><button onclick="buyCropBoosterLoungerV1(\'Ускоритель роста\',2200)">Купить · 2 200 монет</button></section><section class="shop-item"><span class="pic">✨</span><b>Стимулятор размера</b><p>Добавляет +40% к шансу вырасти крупнее. Можно применить дважды к одному растению.</p><button onclick="buyCropBoosterLoungerV1(\'Стимулятор размера\',3200)">Купить · 3 200 монет</button></section></div>');
+};
+let petBandageStockV1 = 0;
+function refreshPetBandageStockV1() {
+  const cycle=sharedWorldSeedV1?Math.floor((Date.now()-sharedWorldEpochV1)/300000):0;
+  const roll=sharedWorldSeedV1?sharedWorldRollV1('bandage:'+cycle):Math.random();
+  petBandageStockV1 = roll < 0.1 ? 1 : 0;
+}
+refreshPetBandageStockV1();
+setInterval(refreshPetBandageStockV1, 300000);
+const shopBeforePetBandagesV1 = shop;
+shop = function () {
+  shopBeforePetBandagesV1();
+  const itemList = document.getElementById('mb');
+  if (!itemList) return;
+  itemList.insertAdjacentHTML('beforeend',
+    '<hr><section class="shop-item"><span class="pic">🩹</span><b>Бинты для питомца · необычный товар</b><p>Во время боя восстанавливают 10% HP выбранного питомца. Можно применить 1 раз на каждого питомца.</p><p>В наличии: ' + petBandageStockV1 + '</p><button ' + (petBandageStockV1 ? '' : 'disabled') + ' onclick="buyPetBandageV1()">Купить · 2 600 монет</button></section>');
+};
+window.buyPetBandageV1 = function () {
+  const price = 2600;
+  if (petBandageStockV1 < 1) {
+    say('Бинтов сейчас нет. Они иногда появляются при обновлении магазина.');
+    return;
+  }
+  if (coins < price) {
+    say('Нужно ' + price + ' монет');
+    return;
+  }
+  petBandageStockV1--;
+  coins -= price;
+  inventory['Бинты для питомца'] = (inventory['Бинты для питомца'] || 0) + 1;
+  window.updateUI();
+  say('Бинты добавлены в рюкзак. Выбери их и нажми «Полечить питомца».');
+  shop();
+};
+window.buyCropBoosterLoungerV1 = function (item, cost) {
+  if (item !== 'Ускоритель роста' && item !== 'Стимулятор размера') return;
+  const price = Math.max(1, Math.floor(Number(cost) || 0));
+  if (coins < price) {
+    say('Нужно ' + price + ' монет');
+    return;
+  }
+  coins -= price;
+  inventory[item] = (inventory[item] || 0) + 1;
+  selected = item;
+  window.updateUI();
+  say(item + ' добавлен в рюкзак. Выбери растущее растение и нажми на него.');
+};
+window.buySuperSnackLoungerV1 = function () {
+  const price = 12000;
+  if (coins < price) {
+    say('Нужно ' + price + ' монет');
+    return;
+  }
+  coins -= price;
+  inventory['Супер вкусняшка'] = (inventory['Супер вкусняшка'] || 0) + 1;
+  updateUI();
+  say('Супер-вкусняшка добавлена в рюкзак. Выбери её и покорми питомца у лежанки.');
+};
+
+const openDiamondShopBeforeSuperSnackV1 = window.openDiamondShopV30;
+if (typeof openDiamondShopBeforeSuperSnackV1 === 'function') {
+  window.openDiamondShopV30 = function () {
+    openDiamondShopBeforeSuperSnackV1();
+    const itemList = document.getElementById('mb');
+    if (itemList) {
+      Array.from(itemList.querySelectorAll('.shop-item')).forEach(function (card) {
+        const title = card.querySelector('b');
+        if (title && title.textContent.indexOf('Редкая вкусняшка') >= 0) {
+          card.remove();
+        }
+      });
+      itemList.insertAdjacentHTML('beforeend',
+        '<div class="shop-item"><span class="pic">🍭</span><b>Супер-вкусняшка</b><p>Защищает одного питомца от потери при поражении.</p><button onclick="buySuperSnackWithDiamondsLoungerV1()">20 алмазов</button></div>');
+    }
+  };
+}
+window.buySuperSnackWithDiamondsLoungerV1 = function () {
+  if (diamonds < 20) {
+    say('Нужно 20 алмазов');
+    return;
+  }
+  diamonds -= 20;
+  inventory['Супер вкусняшка'] = (inventory['Супер вкусняшка'] || 0) + 1;
+  window.updateUI();
+  window.openDiamondShopV30();
+  say('Супер-вкусняшка добавлена в рюкзак.');
+};
+
+const choosePetBeforeLoungerV1 = window.choosePet;
+window.choosePet = function (index) {
+  const next = petRoster[index];
+  const current = petRoster.find(function (record) { return record.name === activePetName; });
+  if (current && next && current.uid !== next.uid) releaseActiveLoungerV1();
+  return choosePetBeforeLoungerV1(index);
+};
+
+const feedPetBeforeSuperSnackV1 = window.feedPet;
+window.feedPet = function () {
+  if (selected === 'Супер вкусняшка') return feedSuperSnackV1();
+  return feedPetBeforeSuperSnackV1();
+};
+
+const findTargetBeforeLoungerV1 = window.findTarget;
+window.findTarget = function () {
+  findTargetBeforeLoungerV1();
+  const zoneDistance = Math.hypot(player.position.x - loungerCenterXv1, player.position.z - loungerCenterZv1);
+  if (selected === 'Лежанка' && (inventory['Лежанка'] || 0) > 0 && zoneDistance < 7) {
+    currentTarget = {
+      hint: insideBedZoneV14(player.position.x, player.position.z) ? 'Поставить лежанку на зелёное место' : 'Подойди к зелёному месту фермы',
+      act: function () {
+        if (!insideBedZoneV14(player.position.x, player.position.z)) {
+          say('Лежанку можно ставить только на зелёное место');
+          return;
+        }
+        const slot = petBeds.filter(function (lounge) {
+          return lounge.userData && lounge.userData.type === 'lounger';
+        }).length;
+        if (slot >= 8) {
+          say('На зелёном месте помещается максимум 8 лежанок');
+          return;
+        }
+        const x = loungerCenterXv1 + ((slot % 4) - 1.5) * 2.1;
+        const z = loungerCenterZv1 + (Math.floor(slot / 4) ? 1.05 : -1.05);
+        petBeds.push(createLoungerV1(x, z, slot));
+        inventory['Лежанка']--;
+        selected = inventory['Лежанка'] > 0 ? 'Лежанка' : (Object.keys(inventory).find(function (key) { return inventory[key] > 0; }) || '');
+        window.updateUI();
+        say('Лежанка установлена на ферме. Возьми питомца и нажми на неё.');
+      }
+    };
+    return currentTarget;
+  }
+
+  let nearest = null;
+  let nearestDistance = 4.2;
+  for (const lounge of petBeds) {
+    if (!lounge.userData || lounge.userData.type !== 'lounger') continue;
+    const distance = player.position.distanceTo(lounge.position);
+    if (distance < nearestDistance) {
+      nearest = lounge;
+      nearestDistance = distance;
+    }
+  }
+  if (!nearest) return currentTarget;
+
+  const active = activePetForLoungerV1();
+  if ((petResting || loungerFeedingV1) && pet.userData.restBed === nearest && active) {
+    currentTarget = {
+      o: nearest,
+      hint: selected === 'Супер вкусняшка' ? 'Покормить супер-вкусняшкой' : 'Покормить питомца · 1 XP за 3 секунды',
+      act: startLoungerFeedingV1
+    };
+  } else if (petCarried && active) {
+    currentTarget = {
+      o: nearest,
+      hint: nearest.userData.occupiedBy && nearest.userData.occupiedBy !== active.uid ? 'Лежанка занята' : 'Положить питомца на лежанку',
+      act: function () {
+        if (nearest.userData.occupiedBy && nearest.userData.occupiedBy !== active.uid) {
+          say('Эта лежанка занята');
+          return;
+        }
+        petCarried = false;
+        petEquipped = true;
+        pet.visible = true;
+        petResting = true;
+        pet.userData.restBed = nearest;
+        nearest.userData.occupiedBy = active.uid;
+        pet.position.set(nearest.position.x, 0, nearest.position.z + 0.9);
+        pet.rotation.x = -Math.PI / 2;
+        pet.userData.attackTimer = 0;
+        loungerFeedingV1 = null;
+        say(active.name + ' отдыхает на лежанке. Выбери подходящую еду и нажми на лежанку.');
+      }
+    };
+  } else {
+    currentTarget = {
+      o: nearest,
+      hint: 'Лежанка · возьми питомца, чтобы уложить',
+      act: function () { say('Возьми питомца в рюкзаке и нажми на лежанку.'); }
+    };
+  }
+  return currentTarget;
+};
+
+clearInterval(window.__restTimerV14);
+window.setInterval(function () {
+  if (!petResting && !loungerFeedingV1) return;
+  const active = activePetForLoungerV1();
+  const lounge = pet.userData.restBed;
+  if (!active || !lounge || lounge.userData.occupiedBy !== active.uid) {
+    releaseActiveLoungerV1();
+    return;
+  }
+  const maxHp = active.hpMax || active.hp || 14;
+  if (petResting) {
+    petHP = Math.min(maxHp, petHP + 0.5);
+    petEnergy = Math.min(5, petEnergy + 0.25);
+    active.hp = petHP;
+    active.energy = petEnergy;
+  }
+
+  if (loungerFeedingV1) {
+    if (loungerFeedingV1.petId !== active.uid || (inventory[loungerFeedingV1.food] || 0) < 1) {
+      loungerFeedingV1 = null;
+      petResting = true;
+      pet.rotation.x = -Math.PI / 2;
+      say('Корм закончился. Питомец продолжает отдыхать.');
+    } else {
+      loungerFeedingV1.seconds++;
+      if (loungerFeedingV1.seconds >= 3) {
+        const food = loungerFeedingV1.food;
+        inventory[food]--;
+        active.xp = (Number(active.xp) || 0) + 1;
+        loungerFeedingV1.seconds = 0;
+        if ((inventory[food] || 0) < 1) {
+          loungerFeedingV1 = null;
+          petResting = true;
+          pet.rotation.x = -Math.PI / 2;
+          say(active.name + ' получил 1 XP. Корм закончился.');
+        }
+        window.updateUI();
+      }
+    }
+  }
+
+  if (petResting && !loungerFeedingV1 && petHP >= maxHp && petEnergy >= 4.95) {
+    petResting = false;
+    lounge.userData.occupiedBy = null;
+    pet.userData.restBed = null;
+    pet.rotation.x = 0;
+    say(active.name + ' полностью отдохнул!');
+  }
+}, 1000);
+
+window.handlePetDefeat = function () {
+  if (petFainting) return;
+  const active = activePetForLoungerV1();
+  if (!active) return;
+  petFainting = true;
+  const protectedBySnack = active.superSnackFed === true;
+  const maxHp = active.hpMax || Math.max(14, Number(active.hp) || 14);
+  active.superSnackFed = false;
+  active.hp = 0;
+  active.energy = 0;
+  petHP = 0;
+  petEnergy = 0;
+  petCarried = false;
+  releaseActiveLoungerV1();
+  pet.visible = false;
+
+  if (!protectedBySnack) {
+    equippedPetIds.delete(active.uid);
+    const lostIndex = petRoster.indexOf(active);
+    if (lostIndex >= 0) petRoster.splice(lostIndex, 1);
+    petEquipped = false;
+    const next = petRoster.find(function (record) { return equippedPetIds.has(record.uid); });
+    if (next) window.choosePet(petRoster.indexOf(next));
+    else activePetName = '';
+    secondPetModel.visible = equippedPetIds.size > 1;
+    petFainting = false;
+    window.updateUI();
+    say(active.name + ' потерял силы и пропал. Супер-вкусняшка могла его спасти.');
+    return;
+  }
+
+  active.hp = Math.max(1, Math.ceil(maxHp * 0.35));
+  active.energy = 1.5;
+  petHP = active.hp;
+  petEnergy = active.energy;
+  const freeLounger = petBeds.find(function (lounge) {
+    return lounge.userData && lounge.userData.type === 'lounger' && !lounge.userData.occupiedBy;
+  });
+  if (freeLounger) {
+    freeLounger.userData.occupiedBy = active.uid;
+    pet.userData.restBed = freeLounger;
+    pet.position.set(freeLounger.position.x, 0, freeLounger.position.z + 0.9);
+    pet.rotation.x = -Math.PI / 2;
+    pet.visible = true;
+    petEquipped = true;
+    petResting = true;
+    say('Супер-вкусняшка спасла ' + active.name + '! Он вернулся на свободную лежанку.');
+  } else {
+    equippedPetIds.delete(active.uid);
+    petEquipped = false;
+    const next = petRoster.find(function (record) { return equippedPetIds.has(record.uid); });
+    if (next) window.choosePet(petRoster.indexOf(next));
+    else activePetName = '';
+    say('Супер-вкусняшка спасла ' + active.name + '! Он вернулся в инвентарь питомцев.');
+  }
+  secondPetModel.visible = equippedPetIds.size > 1;
+  petFainting = false;
+  window.updateUI();
+};
+
+const updateUIBeforeLoungerV1 = window.updateUI;
+window.updateUI = function () {
+  updateUIBeforeLoungerV1();
+  const active = activePetForLoungerV1();
+  let xp = document.getElementById('petXpStatusV1');
+  const hud = document.getElementById('rightHud');
+  if (!xp && hud) {
+    xp = document.createElement('div');
+    xp.id = 'petXpStatusV1';
+    xp.style.cssText = 'background:#17251ddd;border:1px solid #ffffff55;border-radius:10px;padding:7px 9px;font-size:12px;box-shadow:0 3px 10px #0004';
+    hud.insertBefore(xp, hud.firstChild);
+  }
+  if (xp) xp.textContent = active ? '🐾 XP питомца: ' + Math.floor(Number(active.xp) || 0) + (active.superSnackFed ? ' · 🍭 защита' : '') : '🐾 Нет активного питомца';
+  let feedButton = document.getElementById('feedSuperSnackButtonV1');
+  if (!feedButton && hud) {
+    feedButton = document.createElement('button');
+    feedButton.id = 'feedSuperSnackButtonV1';
+    feedButton.textContent = '🍭 Покормить супер-вкусняшкой';
+    feedButton.style.cssText = 'padding:7px 10px;font-size:11px;background:#a75cc8;color:#fff;border:1px solid #ffffff55;box-shadow:0 3px 0 #67347b';
+    feedButton.onclick = feedSuperSnackV1;
+    hud.appendChild(feedButton);
+  }
+  if (feedButton) feedButton.style.display = selected === 'Супер вкусняшка' && (inventory['Супер вкусняшка'] || 0) > 0 ? '' : 'none';
+
+  document.querySelectorAll('#hotbar button[data-item="Супер вкусняшка"]').forEach(function (button) {
+    const icon = button.querySelector('span');
+    if (icon) icon.textContent = '🍭';
+  });
+  const loungerButton = document.querySelector('#bagPanel button[data-item="Супер вкусняшка"]');
+  if (loungerButton) loungerButton.textContent = '🍭 Супер вкусняшка ×' + (inventory['Супер вкусняшка'] || 0);
+};
+
+function petCapacityLoungerV1() {
+  const placed = petBeds.filter(function (lounge) {
+    return lounge.userData && lounge.userData.type === 'lounger';
+  }).length;
+  return Math.max(1, Math.min(8, placed));
+}
+
+const petFoodRarityRanksV1 = {
+  Обычный: 0, Необычный: 1, Редкий: 2, Сверхредкий: 3,
+  Эпический: 4, Легендарный: 5, Мифический: 6, Космический: 7, Токсический: 8
+};
+const petFoodByRarityV1 = {
+  Обычный: ['Яблоко', 'Морковь', 'Клубника', 'Кабачок'],
+  Необычный: ['Малина', 'Ананас', 'Сахарный тростник', 'Дыня', 'Абрикос'],
+  Редкий: ['Черника', 'Виноград', 'Арбуз'],
+  Сверхредкий: ['Кокос', 'Помело', 'Перец'],
+  Эпический: ['Драгон фрукт', 'Манго', 'Тыква'],
+  Легендарный: ['Конфетное дерево'],
+  Мифический: ['Конфетное дерево'],
+  Космический: ['Конфетное дерево'],
+  Токсический: ['Конфетное дерево']
+};
+function isPetFoodAllowedLoungerV1(active, food) {
+  const baseFood = String(food || '').split(' · ')[0];
+  const petRarity = active.rarity || 'Обычный';
+  const foodRarity = cropRarities[baseFood] || 'Обычный';
+  const petRank = Math.min(6, petFoodRarityRanksV1[petRarity] || 0);
+  const foodRank = petFoodRarityRanksV1[foodRarity] || 0;
+  if (foodRank < petRank) return false;
+  const speciesFood = fruitByPet[active.emoji] || [];
+  const allowedSpeciesFood = speciesFood.filter(function (name) {
+    const rarity = cropRarities[name] || 'Обычный';
+    return (petFoodRarityRanksV1[rarity] || 0) >= petRank;
+  });
+  const allowed = allowedSpeciesFood.length
+    ? allowedSpeciesFood
+    : (petFoodByRarityV1[petRarity] || petFoodByRarityV1.Мифический);
+  return allowed.includes(baseFood);
+}
+
+const plantBeforePerennialsV1 = plantOnFarm;
+plantOnFarm = function (x, y) {
+  const seedKey = selected && selected.endsWith(' семена') ? selected : '';
+  const seedCountBefore = seedKey ? Math.max(0, Number(inventory[seedKey]) || 0) : 0;
+  const previousCount = crops.length;
+  const result = plantBeforePerennialsV1(x, y);
+  if (crops.length > previousCount) {
+    if (seedKey && seedCountBefore > 0) {
+      inventory[seedKey] = seedCountBefore - 1;
+      updateUI();
+    }
+    const crop = crops[crops.length - 1];
+    const addedCropColors = {
+      Томат: 0xe94c40, Кукуруза: 0xf3c942, Лимон: 0xf2dc47,
+      Апельсин: 0xf28c28, Банан: 0xf4d45a, Вишня: 0xb8213b
+    };
+    const addedCropYields = { Томат: 5, Кукуруза: 4, Лимон: 3, Апельсин: 4, Банан: 3, Вишня: 5 };
+    if (addedCropColors[crop.kind]) {
+      crop.fruitMeshes.forEach(function (fruit) {
+        fruit.material.color.setHex(addedCropColors[crop.kind]);
+      });
+      crop.fruitCount = addedCropYields[crop.kind] || crop.fruitCount;
+      crop.baseFruitCount = crop.fruitCount;
+    }
+    crop.perennial = crop.kind !== 'Морковь';
+    crop.baseGrowthSeconds = crop.growthSeconds;
+    crop.speedBoosted = false;
+    crop.growthSizeChanceBoost = 0;
+    crop.sizeBonusRolled = false;
+    crop.sizeBoosterUses = 0;
+    crop.fruitTemplates = crop.fruitMeshes.map(function (fruit) {
+      return {
+        geometry: fruit.geometry.clone(),
+        material: Array.isArray(fruit.material)
+          ? fruit.material.map(function (material) { return material.clone(); })
+          : fruit.material.clone(),
+        position: fruit.position.clone(),
+        rotation: fruit.rotation.clone(),
+        scale: fruit.scale.clone()
+      };
+    });
+    if (crop.kind === 'Клубника') {
+      const leafMaterial = mat(0x4a9d49);
+      for (let i = 0; i < 7; i++) {
+        const angle = i * Math.PI * 2 / 7;
+        const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.28, 12, 8), leafMaterial);
+        leaf.position.set(Math.cos(angle) * 0.39, 0.71 + (i % 2) * 0.05, Math.sin(angle) * 0.39);
+        leaf.scale.set(1.25, 0.22, 0.8);
+        crop.mesh.add(leaf);
+      }
+      const flowerCenter = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 6), mat(0xffc94a));
+      flowerCenter.position.set(0, 1.2, 0.02);
+      crop.mesh.add(flowerCenter);
+      for (let i = 0; i < 5; i++) {
+        const angle = i * Math.PI * 2 / 5;
+        const petal = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), mat(0xfff5e5));
+        petal.position.set(Math.cos(angle) * 0.12, 1.2, Math.sin(angle) * 0.12);
+        crop.mesh.add(petal);
+      }
+    }
+  }
+  return result;
+};
+
+window.__petWorldRegrowPerennialV1 = function (crop) {
+  if (!crop || !crop.perennial || !crop.mesh || !crop.mesh.parent || !crop.fruitTemplates) return false;
+  crop.fruitMeshes = crop.fruitTemplates.map(function (template) {
+    const fruit = new THREE.Mesh(
+      template.geometry.clone(),
+      Array.isArray(template.material)
+        ? template.material.map(function (material) { return material.clone(); })
+        : template.material.clone()
+    );
+    fruit.position.copy(template.position);
+    fruit.rotation.copy(template.rotation);
+    fruit.scale.copy(template.scale);
+    crop.mesh.add(fruit);
+    return fruit;
+  });
+  crop.growthParts.fruits = crop.fruitMeshes.map(function (fruit) {
+    return { mesh: fruit, base: fruit.scale.clone() };
+  });
+  crop.time = performance.now();
+  crop.ready = false;
+  crop.mesh.userData.ready = false;
+  return true;
+};
+
+function harvestPerennialCropV1(crop) {
+  if (!crop || !crop.ready) {
+    if (crop) window.inspectCrop(crop);
+    return;
+  }
+  applyCropSizeBonusV1(crop);
+  const sizeYield = 1 + Math.log2(Math.max(1, crop.sizeMultiplier || 1)) * 0.42;
+  const fruitQty = Math.max(1, Math.floor(
+    (crop.fruitCount || 1) * sizeYield *
+    (crop.mutation === 'Большой' ? 1.25 : 1) *
+    (crop.mutation === 'Вторая голова' ? 1.35 : crop.mutation === 'Третья голова' ? 1.7 : 1)
+  ));
+  const mutation = fruitMutationPool.find(function (entry) {
+    return Math.random() < Math.min(0.18, entry[1] + (Date.now() < activeWeatherUntil ? activeWeatherBonus.fruit || 0 : 0));
+  });
+  if (mutation) {
+    const item = crop.kind + ' · ' + mutation[0];
+    inventory[item] = (inventory[item] || 0) + fruitQty;
+    say('Собраны плоды ' + crop.kind + ' ×' + fruitQty + ' · мутация: ' + mutation[0] + ' · растение останется и снова вырастет');
+  } else {
+    inventory[crop.kind] = (inventory[crop.kind] || 0) + fruitQty;
+    say('Собраны плоды ' + crop.kind + ' ×' + fruitQty + ' · растение останется и снова вырастет');
+  }
+  crop.time = performance.now();
+  crop.ready = false;
+  crop.growthSeconds = crop.baseGrowthSeconds || crop.growthSeconds;
+  crop.speedBoosted = false;
+  crop.sizeBonusRolled = false;
+  crop.growthSizeChanceBoost = 0;
+  crop.sizeBoosterUses = 0;
+  crop.mesh.userData.ready = false;
+  if (typeof window.__petQuestHarvestV32 === 'function') window.__petQuestHarvestV32(1);
+  window.updateUI();
+}
+
+function applyCropSizeBonusV1(crop) {
+  if (!crop || crop.sizeBonusRolled || !(crop.growthSizeChanceBoost > 0) || !crop.ready) return;
+  const chance = Math.min(0.9, crop.growthSizeChanceBoost);
+  crop.sizeBonusRolled = true;
+  crop.growthSizeChanceBoost = 0;
+  if (Math.random() >= chance) return;
+  crop.sizeMultiplier = Math.min(8, (Number(crop.sizeMultiplier) || 1) * 1.35);
+  crop.fruitCount = Math.max(1, Math.ceil((Number(crop.fruitCount) || 1) * 1.25));
+  crop.mass = crop.sizeMultiplier * (crop.mutationScale || 1);
+  say(crop.kind + ' вырос крупнее благодаря стимулятору!');
+}
+
+function applyCropBoosterV1(crop, item) {
+  if (!crop || !crop.perennial || !crop.mesh || !crop.mesh.parent) return;
+  if (crop.ready) {
+    say('Стимуляторы можно применять только пока растение растёт.');
+    return;
+  }
+  if ((inventory[item] || 0) < 1) {
+    say('В рюкзаке нет этого стимулятора.');
+    return;
+  }
+  if (item === 'Ускоритель роста') {
+    if (crop.speedBoosted) {
+      say('На этом растении уже действует ускоритель роста.');
+      return;
+    }
+    crop.speedBoosted = true;
+    crop.growthSeconds = Math.max(8, (crop.baseGrowthSeconds || crop.growthSeconds) * 0.55);
+    inventory[item]--;
+    say('Рост ускорен на 45%.');
+  } else {
+    const uses = Number(crop.sizeBoosterUses) || 0;
+    if (uses >= 2 || crop.sizeBonusRolled) {
+      say('Стимулятор размера можно применить к растению только 2 раза за цикл.');
+      return;
+    }
+    crop.sizeBoosterUses = uses + 1;
+    crop.growthSizeChanceBoost = Math.min(0.8, (crop.growthSizeChanceBoost || 0) + 0.4);
+    inventory[item]--;
+    say('Стимулятор размера ' + crop.sizeBoosterUses + '/2. Шанс крупного урожая: ' + Math.round(crop.growthSizeChanceBoost * 100) + '%.');
+  }
+  window.updateUI();
+}
+
+window.setInterval(function () {
+  for (const crop of crops) applyCropSizeBonusV1(crop);
+}, 400);
+
+const findTargetBeforePerennialsV1 = window.findTarget;
+window.findTarget = function () {
+  findTargetBeforePerennialsV1();
+  if (currentTarget && currentTarget.crop && currentTarget.crop.perennial) {
+    const crop = currentTarget.crop;
+    if (selected === 'Ускоритель роста' || selected === 'Стимулятор размера') {
+      currentTarget.hint = selected + ' · применить к растению';
+      currentTarget.act = function () { applyCropBoosterV1(crop, selected); };
+    } else {
+      currentTarget.act = function () { harvestPerennialCropV1(crop); };
+    }
+  }
+  return currentTarget;
+};
+
+const selectItemBeforePetCapacityV1 = window.selectItem;
+window.selectItem = function (item) {
+  if (item === 'Яйцо' && petRoster.length >= petCapacityLoungerV1()) {
+    say('Все места для питомцев заняты. Поставь ещё одну лежанку.');
+    return;
+  }
+  const result = selectItemBeforePetCapacityV1(item);
+  window.updateUI();
+  return result;
+};
+
+const updateUIBeforeKitchenV1 = window.updateUI;
+window.updateUI = function () {
+  updateUIBeforeKitchenV1();
+  const hud = document.getElementById('rightHud');
+  if (!hud) return;
+  const kitchenButton = document.getElementById('openKitchenButtonV1');
+  if (kitchenButton) kitchenButton.remove();
+  const active = activePetForLoungerV1();
+  const xp = document.getElementById('petXpStatusV1');
+  if (xp) xp.textContent = '🐾 Питомцы: ' + petRoster.length + '/' + petCapacityLoungerV1() +
+    (active ? ' · XP: ' + Math.floor(Number(active.xp) || 0) + (active.superSnackFed ? ' · 🍭 защита' : '') : '');
+  let mealButton = document.getElementById('useMealButtonV1');
+  if (!mealButton) {
+    mealButton = document.createElement('button');
+    mealButton.id = 'useMealButtonV1';
+    mealButton.textContent = '🍽️ Съесть блюдо';
+    mealButton.style.cssText = 'padding:7px 10px;font-size:11px;background:#a65d37;color:#fff;border:1px solid #ffffff55;box-shadow:0 3px 0 #67351f';
+    mealButton.onclick = function () { window.eatDish(selected); };
+    hud.appendChild(mealButton);
+  }
+  const meals = ['Фруктовый салат', 'Тропический смузи', 'Арбузная тарелка', 'Сладкий пирог', 'Овощной суп', 'Ягодный пирог', 'Цитрусовый сок', 'Тыквенный пирог', 'Острое рагу'];
+  mealButton.style.display = meals.includes(selected) && (inventory[selected] || 0) > 0 ? '' : 'none';
+};
+
+window.feedPet = function () {
+  const active = activePetForLoungerV1();
+  if (!active) {
+    say('Сначала экипируй питомца');
+    return;
+  }
+  if (selected === 'Супер вкусняшка') {
+    feedSuperSnackV1();
+    return;
+  }
+  if (!isPetFoodAllowedLoungerV1(active, selected)) {
+    say(active.rarity === 'Обычный'
+      ? 'Этот питомец не любит такую еду. Выбери подходящий фрукт.'
+      : 'Обычные фрукты подходят только обычным питомцам; выбери фрукт нужной редкости.');
+    return;
+  }
+  if ((inventory[selected] || 0) < 1) {
+    say('Этой еды нет в рюкзаке');
+    return;
+  }
+  inventory[selected]--;
+  const maxHp = active.hpMax || active.maxHp || Math.max(14, Number(active.hp) || 14);
+  active.hp = Math.min(maxHp, (Number(active.hp) || maxHp) + 2);
+  active.energy = Math.min(5, (Number(active.energy) || 0) + 1.5);
+  petHP = active.hp;
+  petEnergy = active.energy;
+  window.updateUI();
+  say(active.name + ' съел ' + selected + ' и восстановил здоровье.');
+};
+
+const mealHealingV1 = {
+  'Фруктовый салат': 25,
+  'Тропический смузи': 35,
+  'Арбузная тарелка': 20,
+  'Сладкий пирог': 50,
+  'Овощной суп': 30,
+  'Ягодный пирог': 40,
+  'Цитрусовый сок': 35,
+  'Тыквенный пирог': 45,
+  'Острое рагу': 50
+};
+let nextMealUseV1 = 0;
+window.eatDish = function (name) {
+  const heal = mealHealingV1[name];
+  if (!heal) {
+    say('Неизвестное блюдо');
+    return;
+  }
+  if (!window.isKitchenRecipeUnlockedV1 || !window.isKitchenRecipeUnlockedV1(name)) {
+    say('Этот рецепт закрыт. Открой его в заданиях.');
+    return;
+  }
+  if ((inventory[name] || 0) < 1) {
+    say('Этого блюда нет в рюкзаке');
+    return;
+  }
+  if (playerHP >= 100) {
+    say('Здоровье уже полное — сохрани блюдо на бой.');
+    return;
+  }
+  if (Date.now() < nextMealUseV1) {
+    say('Подожди ' + Math.ceil((nextMealUseV1 - Date.now()) / 1000) + ' сек. перед следующим блюдом.');
+    return;
+  }
+  inventory[name]--;
+  playerHP = Math.min(100, playerHP + heal);
+  nextMealUseV1 = Date.now() + 2500;
+  window.updateUI();
+  say(name + ': +' + heal + ' HP игроку.');
+};
+
+const openKitchenForPlayerV1 = window.openService;
+window.openService = function (type) {
+  const result = openKitchenForPlayerV1(type);
+  if (type === 'kitchen') {
+    const effects = {
+      'Фруктовый салат': '+25 HP игроку во время боя',
+      'Тропический смузи': '+35 HP игроку во время боя',
+      'Арбузная тарелка': '+20 HP игроку во время боя',
+      'Сладкий пирог': '+50 HP игроку во время боя',
+      'Овощной суп': '+30 HP игроку во время боя',
+      'Ягодный пирог': '+40 HP игроку во время боя',
+      'Цитрусовый сок': '+35 HP игроку во время боя',
+      'Тыквенный пирог': '+45 HP игроку во время боя',
+      'Острое рагу': '+50 HP игроку во время боя'
+    };
+    document.querySelectorAll('#mb .shop-item').forEach(function (card) {
+      const title = card.querySelector('b');
+      const description = card.querySelector('.small');
+      if (title && description && effects[title.textContent]) description.textContent = effects[title.textContent];
+    });
+  }
+  return result;
+};
+
+const selectItemBeforeKitchenV1 = window.selectItem;
+window.selectItem = function (item) {
+  const result = selectItemBeforeKitchenV1(item);
+  window.updateUI();
+  return result;
+};
+
+function harvestCarrotCropV1(crop) {
+  if (!crop || !crop.ready) {
+    if (crop) window.inspectCrop(crop);
+    return;
+  }
+  applyCropSizeBonusV1(crop);
+  const sizeYield = 1 + Math.log2(Math.max(1, crop.sizeMultiplier || 1)) * 0.42;
+  const quantity = Math.max(1, Math.floor(
+    (crop.fruitCount || 1) * sizeYield *
+    (crop.mutation === 'Большой' ? 1.25 : 1) *
+    (crop.mutation === 'Вторая голова' ? 1.35 : crop.mutation === 'Третья голова' ? 1.7 : 1)
+  ));
+  inventory['Морковь'] = (Number(inventory['Морковь']) || 0) + quantity;
+  if (crop.mesh) {
+    crop.mesh.userData.type = '';
+    scene.remove(crop.mesh);
+  }
+  if (crop.tag) scene.remove(crop.tag);
+  const index = crops.indexOf(crop);
+  if (index >= 0) crops.splice(index, 1);
+  if (typeof window.__petQuestHarvestV32 === 'function') window.__petQuestHarvestV32(1);
+  window.updateUI();
+  say('Морковь добавлена в инвентарь ×' + quantity);
+}
+window.removeFarmPlantV1 = function (crop) {
+  if ((inventory['Лопата'] || 0) < 1) {
+    say('Сначала купи лопату в магазине.');
+    return;
+  }
+  const index = crops.indexOf(crop);
+  if (index < 0) return;
+  if (crop.mesh) {
+    crop.mesh.userData.type = '';
+    scene.remove(crop.mesh);
+  }
+  if (crop.tag) scene.remove(crop.tag);
+  crops.splice(index, 1);
+  currentTarget = null;
+  window.updateUI();
+  say('Растение ' + crop.kind + ' убрано с фермы.');
+};
+const currentTargetBeforePerennialHarvestV1 = window.findTarget;
+window.findTarget = function () {
+  currentTargetBeforePerennialHarvestV1();
+  if (currentTarget && currentTarget.crop && selected === 'Лопата') {
+    const crop = currentTarget.crop;
+    currentTarget.hint = 'Убрать растение лопатой';
+    currentTarget.act = function () { window.removeFarmPlantV1(crop); };
+  } else if (currentTarget && currentTarget.crop && currentTarget.crop.kind === 'Морковь') {
+    const crop = currentTarget.crop;
+    currentTarget.act = function () { harvestCarrotCropV1(crop); };
+  } else if (currentTarget && currentTarget.crop && currentTarget.crop.perennial) {
+    const crop = currentTarget.crop;
+    if (selected === 'Ускоритель роста' || selected === 'Стимулятор размера') {
+      currentTarget.hint = selected + ' · применить к растению';
+      currentTarget.act = function () { applyCropBoosterV1(crop, selected); };
+    } else {
+      currentTarget.act = function () { harvestPerennialCropV1(crop); };
+    }
+  }
+  return currentTarget;
+};
+
+window.usePetBandageV1 = function () {
+  const active = activePetForLoungerV1();
+  if (!active) {
+    say('Сначала экипируй питомца');
+    return;
+  }
+  if (selected !== 'Бинты для питомца' || (inventory[selected] || 0) < 1) {
+    say('Сначала выбери бинты для питомца');
+    return;
+  }
+  if (!bosses.some(function (boss) {
+    return boss.parent && bossWorldMatches(boss) && player.position.distanceTo(boss.position) < 24;
+  })) {
+    say('Бинты можно использовать только во время боя с боссом.');
+    return;
+  }
+  if (active.bandageUsedV1) {
+    say('Бинты уже применялись на этом питомце.');
+    return;
+  }
+  const maxHp = active.hpMax || active.maxHp || Math.max(14, Number(active.hp) || 14);
+  if ((Number(active.hp) || 0) >= maxHp) {
+    say('У питомца уже полное здоровье');
+    return;
+  }
+  inventory[selected]--;
+  active.hpMax = maxHp;
+  active.bandageUsedV1 = true;
+  active.hp = Math.min(maxHp, (Number(active.hp) || 0) + Math.max(1, Math.ceil(maxHp * 0.1)));
+  petHP = active.hp;
+  window.updateUI();
+  say('🩹 Бинты восстановили ' + active.name + ' 10% здоровья. Повторно на этом питомце применять нельзя.');
+};
+
+const updateUIBeforePetBandagesV1 = window.updateUI;
+window.updateUI = function () {
+  updateUIBeforePetBandagesV1();
+  const hud = document.getElementById('rightHud');
+  if (!hud) return;
+  let bandageButton = document.getElementById('usePetBandageButtonV1');
+  if (!bandageButton) {
+    bandageButton = document.createElement('button');
+    bandageButton.id = 'usePetBandageButtonV1';
+    bandageButton.textContent = '🩹 Полечить питомца';
+    bandageButton.style.cssText = 'padding:7px 10px;font-size:11px;background:#d56d76;color:#fff;border:1px solid #ffffff55;box-shadow:0 3px 0 #873c46';
+    bandageButton.onclick = window.usePetBandageV1;
+    hud.appendChild(bandageButton);
+  }
+  bandageButton.style.display = selected === 'Бинты для питомца' && (inventory[selected] || 0) > 0 ? '' : 'none';
+  const icons = {
+    'Ускоритель роста': '🌱',
+    'Стимулятор размера': '✨',
+    'Бинты для питомца': '🩹'
+  };
+  Object.keys(icons).forEach(function (item) {
+    document.querySelectorAll('#hotbar button[data-item="' + item + '"]').forEach(function (button) {
+      const icon = button.querySelector('span');
+      if (icon) icon.textContent = icons[item];
+    });
+    document.querySelectorAll('#bagPanel button[data-item="' + item + '"]').forEach(function (button) {
+      button.textContent = icons[item] + ' ' + item + ' ×' + (inventory[item] || 0);
+    });
+  });
+};
+
+const kitchenRecipeQuestsV1 = [
+  { name: 'Фруктовый салат', harvest: 3, emoji: '🥗' },
+  { name: 'Тропический смузи', harvest: 8, emoji: '🥤' },
+  { name: 'Арбузная тарелка', harvest: 15, emoji: '🍉' },
+  { name: 'Сладкий пирог', harvest: 25, emoji: '🥧' },
+  { name: 'Овощной суп', harvest: 35, emoji: '🍲' },
+  { name: 'Ягодный пирог', harvest: 50, emoji: '🥧' },
+  { name: 'Цитрусовый сок', harvest: 65, emoji: '🍹' },
+  { name: 'Тыквенный пирог', harvest: 80, emoji: '🎃' },
+  { name: 'Острое рагу', harvest: 100, emoji: '🍛' }
+];
+const kitchenRecipeUnlockKeyV1 = 'petWorldKitchenRecipeUnlocksV1';
+let unlockedKitchenRecipesV1 = [];
+try {
+  const savedRecipes = JSON.parse(localStorage.getItem(kitchenRecipeUnlockKeyV1) || '[]');
+  if (Array.isArray(savedRecipes)) {
+    unlockedKitchenRecipesV1 = savedRecipes.filter(function (name) {
+      return kitchenRecipeQuestsV1.some(function (quest) { return quest.name === name; });
+    });
+  }
+} catch (error) {
+  console.warn('Kitchen recipe unlocks could not be loaded.', error);
+}
+window.isKitchenRecipeUnlockedV1 = function (name) {
+  return unlockedKitchenRecipesV1.includes(name);
+};
+window.claimKitchenRecipeQuestV1 = function (name) {
+  const quest = kitchenRecipeQuestsV1.find(function (entry) { return entry.name === name; });
+  if (!quest) return;
+  if (window.isKitchenRecipeUnlockedV1(name)) {
+    say('Рецепт уже открыт: ' + name);
+    return;
+  }
+  const harvested = Math.max(0, Number(v30q.lifetime.harvest) || 0);
+  if (harvested < quest.harvest) {
+    say('Для задания нужно собрать ещё ' + (quest.harvest - harvested) + ' растений.');
+    return;
+  }
+  unlockedKitchenRecipesV1.push(name);
+  try {
+    localStorage.setItem(kitchenRecipeUnlockKeyV1, JSON.stringify(unlockedKitchenRecipesV1));
+  } catch (error) {
+    console.warn('Kitchen recipe unlock could not be saved.', error);
+  }
+  window.updateUI();
+  say('Открыт новый рецепт: ' + name + '!');
+  window.openPetQuestsV30();
+};
+const openPetQuestsBeforeKitchenRecipesV1 = window.openPetQuestsV30;
+window.openPetQuestsV30 = function () {
+  openPetQuestsBeforeKitchenRecipesV1();
+  const menu = document.getElementById('mb');
+  if (!menu) return;
+  const harvested = Math.max(0, Number(v30q.lifetime.harvest) || 0);
+  const cards = kitchenRecipeQuestsV1.map(function (quest) {
+    const unlocked = window.isKitchenRecipeUnlockedV1(quest.name);
+    const ready = harvested >= quest.harvest;
+    return '<div class="shop-item" style="text-align:left"><b>' + quest.emoji + ' Рецепт: ' + quest.name + '</b><p>' +
+      (unlocked ? 'Рецепт уже открыт.' : 'Собери урожай, чтобы изучить рецепт.') + '</p><p>Урожай: ' +
+      Math.min(harvested, quest.harvest) + '/' + quest.harvest + '</p><button style="width:100%" ' +
+      (!ready || unlocked ? 'disabled' : '') + ' onclick="claimKitchenRecipeQuestV1(\'' + quest.name + '\')">' +
+      (unlocked ? 'Открыт' : ready ? 'Получить рецепт' : 'Продолжай собирать') + '</button></div>';
+  }).join('');
+  menu.insertAdjacentHTML('beforeend', '<hr><p><b>📚 Кулинарные задания · рецепты открываются за урожай</b></p><div class="shop-grid">' + cards + '</div>');
+};
+const cropItemEmojisV1 = {};
+cropCatalog.forEach(function (entry) {
+  cropItemEmojisV1[entry[0]] = entry[1];
+  cropItemEmojisV1[entry[0] + ' семена'] = entry[1];
+});
+const updateUIBeforeCropItemEmojisV1 = window.updateUI;
+window.updateUI = function () {
+  updateUIBeforeCropItemEmojisV1();
+  document.querySelectorAll('#hotbar button[data-item]').forEach(function (button) {
+    const emoji = cropItemEmojisV1[button.dataset.item];
+    const icon = button.querySelector('span');
+    if (emoji && icon) icon.textContent = emoji;
+  });
+  document.querySelectorAll('#bagPanel button[onclick^="selectItem"]').forEach(function (button) {
+    const match = (button.getAttribute('onclick') || '').match(/^selectItem\('(.+)'\)$/);
+    if (match && cropItemEmojisV1[match[1]]) {
+      button.textContent = cropItemEmojisV1[match[1]] + ' ' + match[1] + ' ×' + (inventory[match[1]] || 0);
+    }
+  });
+};
+const forgeGearRecipesV1=[
+ {metal:'Медный',ingot:'Медный слиток',pickaxe:'Медная кирка',sword:'Медный меч',armor:'Медная броня',level:3,pickQty:3,swordQty:2,armorQty:4,boss:'',color:0xb96c45,swordBonus:2,armorReduction:.06},
+ {metal:'Бронзовый',ingot:'Бронзовый слиток',pickaxe:'Бронзовая кирка',sword:'Бронзовый меч',armor:'Бронзовая броня',level:5,pickQty:4,swordQty:3,armorQty:4,boss:'Кислотный босс',color:0xc78748,swordBonus:4,armorReduction:.10},
+ {metal:'Железный',ingot:'Железный слиток',pickaxe:'Железная кирка',sword:'Железный меч',armor:'Железная броня',level:10,pickQty:5,swordQty:4,armorQty:5,boss:'Кристальный дракон',color:0xb6c1ca,swordBonus:7,armorReduction:.15},
+ {metal:'Золотой',ingot:'Золотой слиток',pickaxe:'Золотая кирка',sword:'Золотой меч',armor:'Золотая броня',level:15,pickQty:6,swordQty:4,armorQty:6,boss:'Лавовый титан',color:0xf3cb55,swordBonus:10,armorReduction:.20},
+ {metal:'Стальной',ingot:'Стальной слиток',pickaxe:'Стальная кирка',sword:'Стальной меч',armor:'Стальная броня',level:20,pickQty:8,swordQty:5,armorQty:8,boss:'Подземный колосс',color:0x829eaa,swordBonus:14,armorReduction:.26},
+ {metal:'Дамасский',ingot:'Дамасский слиток',pickaxe:'Дамасская кирка',sword:'Дамасский меч',armor:'Дамасская броня',level:30,pickQty:3,swordQty:3,armorQty:5,boss:'Теневой страж',color:0x7774a8,swordBonus:20,armorReduction:.33},
+ {metal:'Алмазный',ingot:'Алмазный слиток',pickaxe:'Алмазная кирка',sword:'Алмазный меч',armor:'Алмазная броня',level:35,pickQty:3,swordQty:3,armorQty:4,boss:'ЗВЁЗДНЫЙ ХРАНИТЕЛЬ',color:0x58d9ed,swordBonus:28,armorReduction:.42}
+];
+const forgePickaxeOrderV1=['Каменная кирка'].concat(forgeGearRecipesV1.map(function (recipe) { return recipe.pickaxe; }));
+let playerArmorGroupV1=null;
+function applyPlayerArmorV1(recipe){
+ if(playerArmorGroupV1){
+  player.remove(playerArmorGroupV1);
+  playerArmorGroupV1.traverse(function (part) {
+   if(part.isMesh){part.geometry.dispose();part.material.dispose();}
+  });
+  playerArmorGroupV1=null;
+ }
+ if(!recipe){window.playerArmorReductionV1=0;return;}
+ const armor=new THREE.Group(),material=new THREE.MeshStandardMaterial({color:recipe.color,metalness:.62,roughness:.32});
+ const chest=new THREE.Mesh(new THREE.BoxGeometry(.62,.72,.12),material);
+ chest.position.set(0,1.39,.38);chest.castShadow=true;armor.add(chest);
+ const collar=new THREE.Mesh(new THREE.TorusGeometry(.24,.065,8,18),material);
+ collar.position.set(0,1.82,.05);collar.rotation.x=Math.PI/2;armor.add(collar);
+ for(const side of [-1,1]){
+  const shoulder=new THREE.Mesh(new THREE.SphereGeometry(.22,12,10),material);
+  shoulder.position.set(side*.55,1.63,.02);shoulder.scale.set(1,.75,1.15);shoulder.castShadow=true;armor.add(shoulder);
+  const bracer=new THREE.Mesh(new THREE.CylinderGeometry(.16,.18,.38,10),material);
+  bracer.position.set(side*.59,1.28,.02);bracer.rotation.z=side*-.12;armor.add(bracer);
+ }
+ player.add(armor);playerArmorGroupV1=armor;window.playerArmorReductionV1=recipe.armorReduction;
+}
+window.smeltDiamondIngotV1=function(){
+ if((inventory['Алмаз']||0)<5||(inventory['Кристалл']||0)<1){say('Нужно 5 алмазов и 1 кристалл.');return;}
+ inventory['Алмаз']-=5;inventory['Кристалл']--;inventory['Алмазный слиток']=(inventory['Алмазный слиток']||0)+1;
+ window.updateUI();say('Получен алмазный слиток.');window.openService('forge');
+};
+window.craftForgeGearV1=function(category,itemName){
+ const recipe=forgeGearRecipesV1.find(function (entry) { return entry[category]===itemName; });
+ if(!recipe){say('Не удалось найти рецепт.');return;}
+ if(playerLevel<recipe.level){say(itemName+' откроется на уровне '+recipe.level+'.');return;}
+ const quantity=category==='pickaxe'?recipe.pickQty:category==='sword'?recipe.swordQty:recipe.armorQty;
+ if((inventory[recipe.ingot]||0)<quantity){say('Нужно '+quantity+' × '+recipe.ingot+'.');return;}
+ if(category==='pickaxe'){
+  if(recipe.boss&&!window.defeatedBosses.has(recipe.boss.toLowerCase())){say('Сначала победи босса: '+recipe.boss+'.');return;}
+  const index=forgePickaxeOrderV1.indexOf(itemName),previous=forgePickaxeOrderV1[index-1];
+  const legacyBronzePath=itemName==='Бронзовая кирка'&&(inventory['Каменная кирка']||0)>0;
+  if(!previous||((inventory[previous]||0)<1&&!legacyBronzePath)){say('Для крафта нужна '+previous+'.');return;}
+ }
+ inventory[recipe.ingot]-=quantity;
+ if(category==='pickaxe'){
+  const index=forgePickaxeOrderV1.indexOf(itemName),previous=forgePickaxeOrderV1[index-1];
+  if((inventory[previous]||0)>0)inventory[previous]--;
+  forgePickaxeOrderV1.forEach(function (name) { inventory[name]=0; });
+  inventory[itemName]=1;
+  const legacyName=itemName==='Медная кирка'?'Каменная кирка':itemName==='Алмазная кирка'?'Дамасская кирка':itemName;
+  inventory[legacyName]=1;selected=legacyName;
+ }else if(category==='sword'){
+  forgeGearRecipesV1.forEach(function (entry) { inventory[entry.sword]=0; });
+  inventory['Меч']=0;inventory[itemName]=1;
+  swordOwnedV1=true;swordRootV1.visible=true;
+  swordBladeV1.material.color.setHex(recipe.color);
+  swordGuardV1.material.color.setHex(recipe.color);
+  window.swordDamageBonusV1=recipe.swordBonus;
+ }else{
+  forgeGearRecipesV1.forEach(function (entry) { inventory[entry.armor]=0; });
+  inventory[itemName]=1;applyPlayerArmorV1(recipe);
+ }
+ window.updateUI();say('Скрафчено: '+itemName+'.');window.openService('forge');
+};
+window.buyShovelV1=function(){
+ if((inventory['Лопата']||0)>0){say('Лопата уже есть в инвентаре.');return;}
+ const price=1500;
+ if(coins<price){say('Для лопаты нужно '+price+' монет.');return;}
+ coins-=price;inventory['Лопата']=1;window.updateUI();say('Лопата куплена. Выбери её и нажми на растение, чтобы убрать его.');
+ window.openService('items');
+};
+const openForgeBeforeMetalGearV1=window.openService;
+window.openService=function(type){
+ const result=openForgeBeforeMetalGearV1(type);
+ if(type==='items'){
+  const menu=document.getElementById('mb');
+  if(menu){const owned=(inventory['Лопата']||0)>0;menu.insertAdjacentHTML('beforeend','<hr><section class="shop-item"><span class="pic">🪏</span><b>Лопата</b><p>Убери выбранное растение с фермы. Цена: 1 500 монет.</p><button '+(owned?'disabled':'')+' onclick="buyShovelV1()">'+(owned?'Уже куплена':'Купить лопату · 1 500')+'</button></section>');}
+  return result;
+ }
+ if(type!=='forge')return result;
+ const menu=document.getElementById('mb');
+ if(!menu)return result;
+ const categories=[
+  {key:'pickaxe',title:'⛏️ Кирки'},
+  {key:'sword',title:'🗡️ Мечи'},
+  {key:'armor',title:'🛡️ Броня игрока'}
+ ];
+ const content=categories.map(function (category) {
+  const rows=forgeGearRecipesV1.map(function (recipe) {
+   const item=recipe[category.key],quantity=recipe[category.key==='pickaxe'?'pickQty':category.key==='sword'?'swordQty':'armorQty'];
+   const bossNote=category.key==='pickaxe'&&recipe.boss?' · победа над '+recipe.boss:'';
+   const locked=playerLevel<recipe.level;
+   return '<div class="shop-item"><b>'+recipe.metal+' · '+item+'</b><p>'+quantity+' × '+recipe.ingot+' · уровень '+recipe.level+bossNote+'</p><button '+(locked?'disabled':'')+' onclick="craftForgeGearV1(\''+category.key+'\',\''+item+'\')">'+(locked?'🔒 Нужен уровень '+recipe.level:'Скрафтить')+'</button></div>';
+  }).join('');
+  return '<hr><b>'+category.title+'</b><div class="shop-grid">'+rows+'</div>';
+ }).join('');
+ menu.insertAdjacentHTML('beforeend','<hr><section class="shop-item"><b>💠 Алмазный слиток</b><p>5 алмазов + 1 кристалл · переплавка</p><button onclick="smeltDiamondIngotV1()">Переплавить</button></section>'+content);
+ return result;
+};
+const bossUpdateBeforePlayerArmorV1=bossUpdate;
+bossUpdate=function(dt,now){
+ const petReduction=activePetAbility.includes('Крепкая шкура')?.15:0;
+ const armorReduction=Number(window.playerArmorReductionV1)||0;
+ window.petBossDamageReduction=1-(1-petReduction)*(1-armorReduction);
+ return bossUpdateBeforePlayerArmorV1(dt,now);
+};
+const pickaxeItemEmojisV1 = {
+  'Каменная кирка': '⛏️',
+  'Медная кирка': '⛏️',
+  'Бронзовая кирка': '⛏️',
+  'Железная кирка': '⛏️',
+  'Золотая кирка': '⛏️',
+  'Стальная кирка': '⛏️',
+  'Дамасская кирка': '⛏️',
+  'Алмазная кирка': '⛏️'
+};
+const updateUIBeforePickaxeEmojisV1 = window.updateUI;
+window.updateUI = function () {
+  updateUIBeforePickaxeEmojisV1();
+  document.querySelectorAll('#hotbar button[data-item]').forEach(function (button) {
+    const emoji = pickaxeItemEmojisV1[button.dataset.item];
+    const icon = button.querySelector('span');
+    if (emoji && icon) icon.textContent = emoji;
+  });
+  document.querySelectorAll('#bagPanel button[onclick^="selectItem"]').forEach(function (button) {
+    const match = (button.getAttribute('onclick') || '').match(/^selectItem\('(.+)'\)$/);
+    if (match && pickaxeItemEmojisV1[match[1]]) {
+      button.textContent = pickaxeItemEmojisV1[match[1]] + ' ' + match[1] + ' ×' + (inventory[match[1]] || 0);
+    }
+  });
+};
+const gearItemEmojisV1={
+ 'Медный меч':'🗡️','Бронзовый меч':'🗡️','Железный меч':'🗡️','Золотой меч':'🗡️','Стальной меч':'🗡️','Дамасский меч':'🗡️','Алмазный меч':'🗡️',
+ 'Медная броня':'🛡️','Бронзовая броня':'🛡️','Железная броня':'🛡️','Золотая броня':'🛡️','Стальная броня':'🛡️','Дамасская броня':'🛡️','Алмазная броня':'🛡️',
+ 'Алмазный слиток':'💠','Лопата':'🪏'
+};
+const updateUIBeforeForgeGearIconsV1=window.updateUI;
+window.updateUI=function(){
+ updateUIBeforeForgeGearIconsV1();
+ document.querySelectorAll('#hotbar button[data-item]').forEach(function(button){
+  const icon=button.querySelector('span'),emoji=gearItemEmojisV1[button.dataset.item];
+  if(icon&&emoji)icon.textContent=emoji;
+ });
+ document.querySelectorAll('#bagPanel button[onclick^="selectItem"]').forEach(function(button){
+  const match=(button.getAttribute('onclick')||'').match(/^selectItem\('(.+)'\)$/);
+  if(match&&gearItemEmojisV1[match[1]])button.textContent=gearItemEmojisV1[match[1]]+' '+match[1]+' ×'+(inventory[match[1]]||0);
+ });
+};
+updateUI = window.updateUI;
+
+const bossUpdateBeforeOnlineSharedV1=bossUpdate;
+bossUpdate=function(dt,now){
+ for(const boss of bosses)if(boss.parent&&bossWorldMatches(boss)&&player.position.distanceTo(boss.position)<22)window.lastBossContactAtV1=Date.now();
+ if(!window.__petWorldNetApi||!window.__petWorldNetApi.online)return bossUpdateBeforeOnlineSharedV1(dt,now);
+ const staged=[];
+ for(const boss of bosses){
+  if(!boss.parent)continue;
+  const hp=Math.max(0,Number(boss.userData.hp)||0),temporaryHp=Math.max(1000000000,hp+1000000);
+  staged.push({boss:boss,hp:hp,temporaryHp:temporaryHp});
+  boss.userData.hp=temporaryHp;
+ }
+ const result=bossUpdateBeforeOnlineSharedV1(dt,now);
+ for(const entry of staged){
+  const dealt=Math.max(0,entry.temporaryHp-(Number(entry.boss.userData.hp)||0));
+  entry.boss.userData.hp=entry.hp;
+  if(entry.boss.userData.hpBar&&entry.boss.userData.hpBar.userData.fill){
+   const ratio=Math.max(0,Math.min(1,entry.hp/Math.max(1,entry.boss.userData.maxHp)));
+   entry.boss.userData.hpBar.userData.fill.scale.x=ratio;
+   entry.boss.userData.hpBar.userData.fill.position.x=-(1-ratio)*entry.boss.userData.hpBar.userData.full/2;
+  }
+  if(dealt>0)window.sendMultiplayerAction('boss-hit',{bossId:bosses.indexOf(entry.boss),damage:dealt});
+ }
+ return result;
+};
+for(const boss of bosses)refreshBossLabelV1(boss);
+const findTargetBeforeBossActionFilterV1=window.findTarget;
+window.findTarget=function(){
+ const result=findTargetBeforeBossActionFilterV1();
+ if(currentTarget&&currentTarget.o&&currentTarget.o.userData.type==='boss'){currentTarget=null;return null;}
+ if(result&&result.o&&result.o.userData.type==='boss')return null;
+ return currentTarget||result;
+};
+const plantBeforeSeedCountGuardV1=plantOnFarm;
+plantOnFarm=function(x,y){
+ const seedKey=selected&&selected.endsWith(' семена')?selected:'';
+ const beforeCount=seedKey?Math.max(0,Number(inventory[seedKey])||0):0;
+ const cropCount=crops.length,result=plantBeforeSeedCountGuardV1(x,y);
+ if(seedKey&&crops.length>cropCount&&Math.max(0,Number(inventory[seedKey])||0)>=beforeCount){
+  inventory[seedKey]=Math.max(0,beforeCount-1);
+  updateUI();
+ }
+ return result;
+};
+window.updateUI();
 })();
